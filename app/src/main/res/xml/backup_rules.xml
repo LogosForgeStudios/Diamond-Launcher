@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
     <exclude domain="sharedpref" path="horizon_diamond_prefs.xml" />
+    <exclude domain="file" path="diamond_secure_tokens.enc" />
     <exclude domain="file" path="horizon/sessions" />
     <exclude domain="external" path="horizon/accounts.json" />
     <exclude domain="external" path="horizon/minecraft/launcher_profiles.json" />

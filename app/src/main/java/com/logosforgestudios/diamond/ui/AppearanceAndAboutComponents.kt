@@ -741,8 +741,12 @@ fun DiamondAboutSection(
                     subtitle = "Native Rust + Vulkan Minecraft client & rendering backend",
                 )
                 AboutCreditRow(
-                    title = "MIT License & Open-Source Code",
-                    subtitle = "Built with open-source MIT/Apache-2.0 libraries, Wasmi WebAssembly runtime, Material 3, and community .dmod creators",
+                    title = "Proprietary Launcher + Open-Source Components",
+                    subtitle = "Diamond Launcher UI & DiamondAPI are proprietary (LogosForge Studios). Includes MIT/Apache-2.0/MPL-2.0 open-source components (Horizon Engine, Wasmi, Material 3). See THIRD_PARTY_NOTICES.txt.",
+                )
+                AboutCreditRow(
+                    title = "Legal Disclaimer",
+                    subtitle = "NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.",
                 )
             }
         }

@@ -3934,8 +3934,8 @@ private fun MinecraftHeroCard(
                     modifier = Modifier.weight(1f),
                 ) {
                     Image(
-                        painter = painterResource(id = R.drawable.img_grass_block),
-                        contentDescription = "Minecraft ${selectedVersion.versionName}",
+                        painter = painterResource(id = R.drawable.img_diamond_logo),
+                        contentDescription = "Diamond Launcher ${selectedVersion.versionName}",
                         modifier = Modifier.size(54.dp),
                         contentScale = ContentScale.Fit,
                         colorFilter = if (monochromeIcons) ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }) else null,
@@ -3945,7 +3945,7 @@ private fun MinecraftHeroCard(
 
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Minecraft",
+                            text = "Diamond Launcher",
                             style = MaterialTheme.typography.titleLarge.copy(
                                 fontWeight = FontWeight.Bold,
                             ),
@@ -9390,7 +9390,7 @@ private fun VersionsAndProfilesTabContent(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Image(
-                            painter = painterResource(id = R.drawable.img_grass_block),
+                            painter = painterResource(id = R.drawable.img_diamond_logo),
                             contentDescription = "Minecraft ${activeVersion.versionName}",
                             modifier = Modifier.size(48.dp),
                             contentScale = ContentScale.Fit,

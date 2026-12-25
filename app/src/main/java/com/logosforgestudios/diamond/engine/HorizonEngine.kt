@@ -319,6 +319,7 @@ class HorizonEngine(context: Context) {
         get() = sharedModSettingsRef
     private val cachedAccountsRef: AtomicReference<Pair<List<HorizonAccount>, String?>?>
         get() = sharedAccountsRef
+    private val secretTokenStore = SecretTokenStore(context)
     private val packsCache: ConcurrentHashMap<PackKind, List<ManagedPackItem>>
         get() = sharedPacksCache
     private val settingsSaveExecutor
@@ -937,20 +938,33 @@ class HorizonEngine(context: Context) {
             val arr = root.optJSONArray("accounts") ?: JSONArray()
             val selected = root.optString("selected", "").ifBlank { null }
             val list = mutableListOf<HorizonAccount>()
+            var migratedLegacySecrets = false
             for (i in 0 until arr.length()) {
                 val obj = arr.getJSONObject(i)
                 val name = obj.optString("name", "")
                 val rawUuid = obj.optString("uuid", "")
                 if (name.isNotBlank() && rawUuid.isNotBlank()) {
+                    val cleanUuid = rawUuid.replace("-", "")
                     val (_, dashed) = generateOfflineJavaUuid(name)
+                    val legacyAccess = obj.optString("access_token", "0")
+                    val legacyRefresh = obj.optString("refresh_token", "")
+                    val stored = secretTokenStore.get(cleanUuid)
+                    val resolvedAccess = if (stored.accessToken.length > 10) stored.accessToken else legacyAccess
+                    val resolvedRefresh = stored.refreshToken.ifBlank { legacyRefresh }
+                    if (obj.has("access_token") || obj.has("refresh_token")) {
+                        if (resolvedAccess.length > 10 || resolvedRefresh.isNotBlank()) {
+                            secretTokenStore.put(cleanUuid, resolvedAccess, resolvedRefresh)
+                        }
+                        migratedLegacySecrets = true
+                    }
                     list.add(
                         HorizonAccount(
-                            uuid = rawUuid.replace("-", ""),
+                            uuid = cleanUuid,
                             dashedUuid = obj.optString("dashed_uuid", dashed),
                             name = name,
                             userType = obj.optString("user_type", "offline"),
-                            accessToken = obj.optString("access_token", "0"),
-                            refreshToken = obj.optString("refresh_token", ""),
+                            accessToken = resolvedAccess,
+                            refreshToken = resolvedRefresh,
                             xuid = obj.optString("xuid", ""),
                             skinModel = obj.optString("skin_model", "Classic (Steve)"),
                             skinUrl = obj.optString("skin_url", ""),
@@ -963,6 +977,9 @@ class HorizonEngine(context: Context) {
                 }
             }
             val activeUuid = selected?.takeIf { sel -> list.any { it.uuid == sel } } ?: list.firstOrNull()?.uuid
+            if (migratedLegacySecrets) {
+                saveAccounts(list, activeUuid)
+            }
             list to activeUuid
         } catch (_: Exception) {
             emptyList<HorizonAccount>() to null
@@ -1041,6 +1058,10 @@ class HorizonEngine(context: Context) {
         cachedAccountsRef.set(accounts to selectedUuid)
         settingsSaveExecutor.execute {
             runCatching {
+                accounts.forEach { acc ->
+                    secretTokenStore.put(acc.uuid, acc.accessToken, acc.refreshToken)
+                }
+                secretTokenStore.pruneExcept(accounts.map { it.uuid }.toSet())
                 val accountsFile = File(rootDir, "accounts.json")
                 val arr = JSONArray()
                 accounts.forEach { acc ->
@@ -1050,8 +1071,6 @@ class HorizonEngine(context: Context) {
                             put("dashed_uuid", acc.dashedUuid)
                             put("name", acc.name)
                             put("user_type", acc.userType)
-                            put("access_token", acc.accessToken)
-                            put("refresh_token", acc.refreshToken)
                             put("xuid", acc.xuid)
                             put("skin_model", acc.skinModel)
                             put("skin_url", acc.skinUrl)
@@ -1273,7 +1292,7 @@ class HorizonEngine(context: Context) {
             authDb.put(
                 acc.uuid,
                 JSONObject().apply {
-                    put("accessToken", acc.accessToken)
+                    put("accessToken", "0")
                     put("username", acc.name)
                     put("profiles", profilesObj)
                 },
