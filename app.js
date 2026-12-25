@@ -18,6 +18,7 @@
   const elDownloadBtn = document.getElementById("direct-download-btn");
   const elShaLink = document.getElementById("sha256-link");
   const elAllRelLink = document.getElementById("all-releases-link");
+  const elHeroBtn = document.getElementById("hero-download-btn");
 
   function formatBytes(bytes) {
     if (!bytes || Number.isNaN(bytes)) return "";
@@ -93,6 +94,11 @@
       elStatus.textContent = published ? `Published ${published} • ${rel.tag_name}` : rel.tag_name;
       if (rel.html_url) elAllRelLink.href = rel.html_url;
       if (state.shaAsset) elShaLink.href = state.shaAsset.browser_download_url;
+      const primaryApk = state.assetsByAbi["arm64-v8a"] || state.assetsByAbi["universal"] || Object.values(state.assetsByAbi)[0];
+      if (primaryApk && elHeroBtn) {
+        elHeroBtn.href = primaryApk.browser_download_url;
+        elHeroBtn.textContent = `Download ${rel.tag_name} (ARM64)`;
+      }
       renderSelectedAbi();
     } catch {
       elTitle.textContent = "Diamond Launcher Releases";
