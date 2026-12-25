@@ -3,6 +3,7 @@
 # Diamond Launcher
 
 [![Sponsor GoyDevv](https://img.shields.io/badge/Sponsor-GoyDevv-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/GoyDevv)
+[![Join Discord](https://img.shields.io/badge/Discord-Join_Server-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/WpWHUzXDsR)
 
 > **Disclaimer:** NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.  
 > Published by **LogosForge Studios (GoyDevv)** · Contact: `Bludosdevsupport@gmail.com` · [Privacy Policy](PRIVACY.md) · [Security Policy](SECURITY.md)
@@ -111,3 +112,10 @@ We are actively resolving every legal, licensing, and security audit item in the
 - [ ] **DiamondHUB UGC Legal & Mod Verification**: Filing U.S. Copyright Office DMCA § 512(c)(2) Designated Agent, publishing DiamondHUB Terms of Service / DMCA / TAKE IT DOWN 48-hr & EU DSA Art. 16 reporting, COPPA 13+ age gate, and enforcing HTTPS-only + SHA-256 + `DmodValidator` checks on all hub downloads.
 - [ ] **Remaining Font & Third-Party Notice Sync**: Renaming `google_sans_*.ttf` to `plus_jakarta_sans_*.ttf` with bundled SIL OFL-1.1 texts, adding an in-app `THIRD_PARTY_NOTICES.txt` reader dialog, and updating `.dmod` sample license notices.
 - [ ] **16 KB Native Page Alignment & `targetSdk = 36`**: Rebuilding `arm64-v8a/libmc264_android.so` with NDK r28c for 16 KB alignment and bumping `targetSdk` to 36.
+
+
+## Community & Support
+
+- **Discord Server:** https://discord.gg/WpWHUzXDsR
+- **Website:** https://logosforgestudios.github.io/Diamond-Launcher/
+- **DiamondHUB:** https://diamondhub-7lg.pages.dev
