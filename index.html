@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Diamond Launcher — Native Rust + Vulkan Minecraft Launcher for Android</title>
+  <meta name="description" content="High-performance native Rust and Vulkan launcher for Minecraft: Java Edition on Android, featuring custom touch controls, hardware KBM pointer capture, and WebAssembly .dmod mods." />
+  <meta name="theme-color" content="#050505" />
+  <link rel="icon" type="image/png" href="assets/diamond-logo.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="ambient-glow" aria-hidden="true"></div>
+
+  <header class="site-header" id="top">
+    <div class="container header-inner">
+      <a class="brand" href="#top" aria-label="Diamond Launcher Home">
+        <img src="assets/diamond-logo.png" alt="" width="30" height="30" />
+        <span>Diamond Launcher</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#download">Download</a>
+        <a href="#screenshots">Screenshots</a>
+        <a href="#features">Features</a>
+        <a href="#links">Links</a>
+        <a href="https://diamondhub-7lg.pages.dev" target="_blank" rel="noopener">DiamondHUB</a>
+        <a href="https://github.com/LogosForgeStudios/Diamond-Launcher" target="_blank" rel="noopener">GitHub</a>
+        <a class="nav-sponsor" href="https://github.com/sponsors/GoyDevv" target="_blank" rel="noopener">Sponsor</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="container hero-inner">
+        <h1>Native Rust. Pure Vulkan.</h1>
+        <p class="hero-copy">
+          A native Android launcher for Minecraft: Java Edition built by LogosForge Studios with custom touch controls, hardware keyboard and mouse pointer capture, and sandboxed WebAssembly .dmod mods.
+        </p>
+        <div class="hero-actions">
+          <a class="btn-primary" href="#download" id="hero-download-btn">Download Latest APK</a>
+        </div>
+      </div>
+
+      <div class="container hero-stage">
+        <div class="phone-strip" role="list" aria-label="Diamond Launcher interface preview">
+          <button type="button" class="phone-frame" data-full="assets/screen-play.webp" data-caption="Play — One-tap launch, smart RAM allocation, diagnostics, and synced release notes">
+            <img src="assets/screen-play.webp" alt="Diamond Launcher Play screen" loading="eager" width="720" height="1434" />
+            <span class="frame-label">Play</span>
+          </button>
+          <button type="button" class="phone-frame" data-full="assets/screen-versions.webp" data-caption="Versions — Isolated profiles for MC 26.4.1, 26.4, and 26.3 with protocol and audit telemetry">
+            <img src="assets/screen-versions.webp" alt="Diamond Launcher Versions screen" loading="eager" width="720" height="1434" />
+            <span class="frame-label">Versions</span>
+          </button>
+          <button type="button" class="phone-frame" data-full="assets/screen-discover.webp" data-caption="Discover — Browse Modrinth and live DiamondHUB .dmod packages directly in-app">
+            <img src="assets/screen-discover.webp" alt="Diamond Launcher Discover screen" loading="lazy" width="720" height="1434" />
+            <span class="frame-label">Discover</span>
+          </button>
+          <button type="button" class="phone-frame" data-full="assets/screen-manage.webp" data-caption="Manage — Per-instance mods, shaders, resource packs, worlds, and live mod settings">
+            <img src="assets/screen-manage.webp" alt="Diamond Launcher Manage screen" loading="lazy" width="720" height="1434" />
+            <span class="frame-label">Manage</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="download">
+      <div class="container">
+        <h2>Download Diamond Launcher</h2>
+        <p class="section-lead">
+          Select your Android device architecture to download the officially signed APK directly from GitHub Releases. Most modern Android phones use ARM64.
+        </p>
+
+        <div class="glass-panel download-panel">
+          <div class="download-meta">
+            <div>
+              <div class="meta-title" id="release-title">Latest Signed Release</div>
+              <div class="meta-sub" id="release-status">Checking GitHub Releases for latest signed APKs...</div>
+            </div>
+            <div class="release-links-inline">
+              <a href="https://github.com/LogosForgeStudios/Diamond-Launcher/releases" target="_blank" rel="noopener" id="all-releases-link">All Releases</a>
+              <a href="https://github.com/LogosForgeStudios/Diamond-Launcher/actions" target="_blank" rel="noopener">CI Builds</a>
+            </div>
+          </div>
+
+          <div class="abi-selector" role="tablist" aria-label="Select CPU architecture">
+            <button type="button" class="abi-tab active" role="tab" aria-selected="true" data-abi="arm64-v8a">ARM64 (Recommended)</button>
+            <button type="button" class="abi-tab" role="tab" aria-selected="false" data-abi="armeabi-v7a">ARMv7 (32-bit)</button>
+            <button type="button" class="abi-tab" role="tab" aria-selected="false" data-abi="x86_64">x86_64</button>
+            <button type="button" class="abi-tab" role="tab" aria-selected="false" data-abi="x86">x86</button>
+            <button type="button" class="abi-tab" role="tab" aria-selected="false" data-abi="universal">Universal</button>
+          </div>
+
+          <div class="download-action-row">
+            <div class="selected-file-info">
+              <div class="file-name" id="selected-apk-name">Diamond-Launcher-arm64-v8a.apk</div>
+              <div class="file-detail" id="selected-apk-detail">Android 8.0+ • Signed by LogosForge Studios • SHA-256 verified</div>
+            </div>
+            <a class="btn-primary" id="direct-download-btn" href="https://github.com/LogosForgeStudios/Diamond-Launcher/releases" target="_blank" rel="noopener">
+              Download APK
+            </a>
+          </div>
+
+          <div class="download-footer-row">
+            <span>Requires Android 8.0+ and a Vulkan-capable GPU.</span>
+            <a id="sha256-link" href="https://github.com/LogosForgeStudios/Diamond-Launcher/releases" target="_blank" rel="noopener">Verify SHA256SUMS.txt</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="screenshots">
+      <div class="container">
+        <h2>Designed for mobile precision</h2>
+        <p class="section-lead">
+          Tap any screen to inspect it full-size. Switch between Main Monochrome, Material You dynamic color, or your own custom HSV color wheel inside Settings.
+        </p>
+
+        <div class="screenshot-grid">
+          <figure class="shot-card">
+            <button type="button" class="shot-btn" data-full="assets/screen-play.webp" data-caption="Play — Instant launch, hardware diagnostics, smart RAM, and synced GitHub Release notes">
+              <img src="assets/screen-play.webp" alt="Diamond Launcher Play dashboard" loading="lazy" width="720" height="1434" />
+            </button>
+            <figcaption>
+              <h3>Play Dashboard</h3>
+              <p>One-tap launch, Grade A+ integrity verification, smart RAM tuning, and synced GitHub release notes.</p>
+            </figcaption>
+          </figure>
+
+          <figure class="shot-card">
+            <button type="button" class="shot-btn" data-full="assets/screen-versions.webp" data-caption="Versions — Isolated profiles for Minecraft 26.4.1, 26.4, and 26.3">
+              <img src="assets/screen-versions.webp" alt="Diamond Launcher Multi-Version Profiles" loading="lazy" width="720" height="1434" />
+            </button>
+            <figcaption>
+              <h3>Multi-Version Profiles</h3>
+              <p>Switch cleanly between MC 26.4.1, 26.4, and 26.3 with strict per-version isolation and protocol checks.</p>
+            </figcaption>
+          </figure>
+
+          <figure class="shot-card">
+            <button type="button" class="shot-btn" data-full="assets/screen-discover.webp" data-caption="Discover — Built-in Modrinth and DiamondHUB .dmod catalog">
+              <img src="assets/screen-discover.webp" alt="Diamond Launcher Discover catalog" loading="lazy" width="720" height="1434" />
+            </button>
+            <figcaption>
+              <h3>Discover &amp; DiamondHUB</h3>
+              <p>Install verified .dmod packages, shaders, and resource packs directly from DiamondHUB and Modrinth.</p>
+            </figcaption>
+          </figure>
+
+          <figure class="shot-card">
+            <button type="button" class="shot-btn" data-full="assets/screen-manage.webp" data-caption="Manage — Isolated instances, mod toggles, and live settings pages">
+              <img src="assets/screen-manage.webp" alt="Diamond Launcher Manage instances and mods" loading="lazy" width="720" height="1434" />
+            </button>
+            <figcaption>
+              <h3>Instance &amp; Mod Manager</h3>
+              <p>Manage worlds, shaders, packs, and live in-game .dmod configuration pages with one-tap version migration.</p>
+            </figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="features">
+      <div class="container">
+        <h2>Built from the metal up</h2>
+        <p class="section-lead">
+          No JVM overhead and no OpenGL translation layer. Every subsystem is engineered for responsive mobile play.
+        </p>
+
+        <div class="feature-grid">
+          <article class="feature-item">
+            <h3>Native Rust &amp; Vulkan Engine</h3>
+            <p>Powered by Horizon's Rust client and wgpu Vulkan backend for fast startup times, smooth frame pacing, and low memory overhead.</p>
+          </article>
+          <article class="feature-item">
+            <h3>Hardware KBM &amp; Virtual Cursor</h3>
+            <p>Connect a physical keyboard and mouse with center-locked Android Pointer Capture in 3D gameplay and a customizable in-game virtual cursor in menus.</p>
+          </article>
+          <article class="feature-item">
+            <h3>Sandboxed WebAssembly .dmod Mods</h3>
+            <p>Run .dmod mods on the Wasmi runtime with declarative in-game settings, automatic outdated-mod migration, and live DiamondHUB installs.</p>
+          </article>
+          <article class="feature-item">
+            <h3>Custom Touch Controls</h3>
+            <p>Full touch layout editor with physical keyboard window clipping so Android soft keyboards never hide behind your controls.</p>
+          </article>
+          <article class="feature-item">
+            <h3>Main, Material You &amp; Custom Themes</h3>
+            <p>Pure monochrome Main palette by default, with live Material You dynamic colors and an interactive HSV color wheel in Settings.</p>
+          </article>
+          <article class="feature-item">
+            <h3>Android Keystore Security</h3>
+            <p>Account tokens are sealed with AES-256-GCM inside private internal storage and excluded from Android Auto Backup and external storage.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="links">
+      <div class="container">
+        <h2>Official links &amp; ecosystem</h2>
+        <p class="section-lead">
+          Every official repository, mod platform, issue tracker, and compliance document for Diamond Launcher in one place.
+        </p>
+
+        <div class="links-grid">
+          <a class="link-card" href="https://github.com/LogosForgeStudios/Diamond-Launcher" target="_blank" rel="noopener">
+            <span class="link-title">GitHub Repository</span>
+            <span class="link-desc">Source code, documentation, and compliance roadmap</span>
+            <span class="link-url">github.com/LogosForgeStudios/Diamond-Launcher</span>
+          </a>
+
+          <a class="link-card" href="https://github.com/LogosForgeStudios/Diamond-Launcher/releases" target="_blank" rel="noopener">
+            <span class="link-title">Official Releases</span>
+            <span class="link-desc">Signed multi-ABI APKs, Universal APK, and SHA256SUMS.txt</span>
+            <span class="link-url">github.com/LogosForgeStudios/Diamond-Launcher/releases</span>
+          </a>
+
+          <a class="link-card" href="https://diamondhub-7lg.pages.dev" target="_blank" rel="noopener">
+            <span class="link-title">DiamondHUB</span>
+            <span class="link-desc">Discover and publish verified .dmod mods, shaders, and packs</span>
+            <span class="link-url">diamondhub-7lg.pages.dev</span>
+          </a>
+
+          <a class="link-card" href="https://github.com/sponsors/GoyDevv" target="_blank" rel="noopener">
+            <span class="link-title">Sponsor GoyDevv</span>
+            <span class="link-desc">Support ongoing development voluntarily on GitHub Sponsors</span>
+            <span class="link-url">github.com/sponsors/GoyDevv</span>
+          </a>
+
+          <a class="link-card" href="https://github.com/LogosForgeStudios/Diamond-Launcher/actions" target="_blank" rel="noopener">
+            <span class="link-title">GitHub Actions Builds</span>
+            <span class="link-desc">Automated signed commit artifacts and CI build status</span>
+            <span class="link-url">github.com/LogosForgeStudios/Diamond-Launcher/actions</span>
+          </a>
+
+          <a class="link-card" href="https://github.com/LogosForgeStudios/Diamond-Launcher/issues" target="_blank" rel="noopener">
+            <span class="link-title">Issues &amp; Bug Reports</span>
+            <span class="link-desc">Report crashes, device GPU quirks, or feature requests</span>
+            <span class="link-url">github.com/LogosForgeStudios/Diamond-Launcher/issues</span>
+          </a>
+
+          <a class="link-card" href="https://github.com/GoyDevv" target="_blank" rel="noopener">
+            <span class="link-title">GoyDevv</span>
+            <span class="link-desc">Creator and lead developer of Diamond Launcher</span>
+            <span class="link-url">github.com/GoyDevv</span>
+          </a>
+
+          <a class="link-card" href="https://github.com/LogosForgeStudios" target="_blank" rel="noopener">
+            <span class="link-title">LogosForge Studios</span>
+            <span class="link-desc">Organization home and related open-source projects</span>
+            <span class="link-url">github.com/LogosForgeStudios</span>
+          </a>
+        </div>
+
+        <div class="policy-row">
+          <a href="https://github.com/LogosForgeStudios/Diamond-Launcher/blob/main/README.md#compliance-security--transparency-roadmap-target-v100200" target="_blank" rel="noopener">Compliance Roadmap</a>
+          <a href="https://github.com/LogosForgeStudios/Diamond-Launcher/blob/main/SECURITY.md" target="_blank" rel="noopener">Security Policy</a>
+          <a href="https://github.com/LogosForgeStudios/Diamond-Launcher/blob/main/PRIVACY.md" target="_blank" rel="noopener">Privacy Policy</a>
+          <a href="https://github.com/LogosForgeStudios/Diamond-Launcher/blob/main/CODE_OF_CONDUCT.md" target="_blank" rel="noopener">Code of Conduct</a>
+          <a href="https://github.com/LogosForgeStudios/Diamond-Launcher/blob/main/LICENSE" target="_blank" rel="noopener">License</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <svg class="lfs-mark" viewBox="0 0 64 64" width="28" height="28" fill="none" aria-hidden="true">
+          <rect x="4" y="4" width="56" height="56" rx="14" stroke="rgba(255,255,255,0.22)" stroke-width="2" />
+          <path d="M18 18V46H32" stroke="#FFFFFF" stroke-width="4.5" stroke-linecap="square" />
+          <path d="M32 18H46M32 18V46M32 31H43" stroke="#A8A8A8" stroke-width="4.5" stroke-linecap="square" />
+        </svg>
+        <div>
+          <div class="footer-title">Diamond Launcher by LogosForge Studios</div>
+          <div class="footer-sub">Built by GoyDevv • Powered by Horizon Engine (Rust + Vulkan)</div>
+        </div>
+      </div>
+      <p class="disclaimer">
+        NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.
+      </p>
+    </div>
+  </footer>
+
+  <dialog id="lightbox" class="lightbox" aria-label="Screenshot preview">
+    <div class="lightbox-inner">
+      <button type="button" class="lightbox-close" id="lightbox-close" aria-label="Close preview">&times;</button>
+      <img id="lightbox-img" src="" alt="" />
+      <p id="lightbox-caption"></p>
+    </div>
+  </dialog>
+
+  <script src="app.js"></script>
+</body>
+</html>
