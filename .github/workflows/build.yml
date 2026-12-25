@@ -34,6 +34,7 @@ jobs:
   build:
     name: Build All-ABI Native JNI + Signed Release APKs
     runs-on: ubuntu-latest
+    timeout-minutes: 90
 
     steps:
       - name: Free Disk Space for Rust & Android NDK
@@ -141,7 +142,7 @@ jobs:
         run: |
           export JAVA_HOME="${JAVA_HOME_21_X64}"
           export PATH="${JAVA_HOME}/bin:${PATH}"
-          ./gradlew assembleRelease -PenableAbiSplits=true --no-daemon --stacktrace
+          ./gradlew assembleRelease -PenableAbiSplits=true --no-daemon --console=plain --stacktrace -Dorg.gradle.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=1g -XX:+UseParallelGC -Dfile.encoding=UTF-8"
           ls -lh app/build/outputs/apk/release/
 
       - name: Prepare Named Release Assets + SHA256SUMS.txt
@@ -155,7 +156,7 @@ jobs:
           elif [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             VER_TAG="${GITHUB_REF_NAME}"
           else
-            VER_TAG="v1.0.0.000-${GITHUB_SHA::7}"
+            VER_TAG="v1.0.0.100-${GITHUB_SHA::7}"
           fi
           echo "ver_tag=${VER_TAG}" >> "$GITHUB_OUTPUT"
 
