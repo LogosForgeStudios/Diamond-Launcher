@@ -1,0 +1,11 @@
+[package]
+name = "mc264-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Clean-room core primitives, strict 26.4 version constants, identifiers, spatial math, bit storage, and tick manager"
+
+[dependencies]
+serde.workspace = true
+thiserror.workspace = true

@@ -1,0 +1,12 @@
+[package]
+name = "diamond-api"
+version = "1.0.1"
+edition = "2021"
+description = "Safe Rust SDK for DiamondAPI 1.0.1.00 WebAssembly dmods in Diamond Launcher (DDK)"
+license-file = "LICENSE"
+publish = false
+
+[lib]
+crate-type = ["rlib"]
+
+[dependencies]

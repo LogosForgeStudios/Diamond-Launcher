@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Subtle outer obsidian diamond halo -->
+    <path
+        android:fillColor="#FF121218"
+        android:pathData="M54,23 L83,46 L54,85 L25,46 Z"
+        android:strokeWidth="1.2"
+        android:strokeColor="#44E4E4EC" />
+    <!-- Top table facet (bright silver-white) -->
+    <path
+        android:fillColor="#FFF4F4FA"
+        android:pathData="M39,34 L69,34 L63,46 L45,46 Z" />
+    <!-- Upper-left crown facet -->
+    <path
+        android:fillColor="#FFD4D4E0"
+        android:pathData="M39,34 L45,46 L27,46 Z" />
+    <!-- Upper-right crown facet -->
+    <path
+        android:fillColor="#FFB4B4C4"
+        android:pathData="M69,34 L81,46 L63,46 Z" />
+    <!-- Top apex spire (gothic vertical elegance) -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M54,25 L69,34 L39,34 Z" />
+    <!-- Lower-left pavilion facet -->
+    <path
+        android:fillColor="#FF525262"
+        android:pathData="M27,46 L45,46 L54,83 Z" />
+    <!-- Center pavilion facet -->
+    <path
+        android:fillColor="#FF282834"
+        android:pathData="M45,46 L63,46 L54,83 Z" />
+    <!-- Lower-right pavilion facet -->
+    <path
+        android:fillColor="#FF16161E"
+        android:pathData="M63,46 L81,46 L54,83 Z" />
+    <!-- Crisp silver facet ridges -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54,25 L81,46 L54,83 L27,46 Z"
+        android:strokeWidth="1.4"
+        android:strokeColor="#FFF2F2F8"
+        android:strokeLineJoin="miter" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M27,46 L81,46 M39,34 L69,34 M39,34 L45,46 L54,83 L63,46 L69,34"
+        android:strokeWidth="0.9"
+        android:strokeColor="#99FFFFFF" />
+    <!-- Gothic four-point star glint at the heart -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M54,37 L56.2,43.8 L63,46 L56.2,48.2 L54,55 L51.8,48.2 L45,46 L51.8,43.8 Z" />
+</vector>

@@ -1,0 +1,109 @@
+<div align="center">
+
+# Diamond Launcher
+
+[![Sponsor GoyDevv](https://img.shields.io/badge/Sponsor-GoyDevv-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/GoyDevv)
+
+> **Disclaimer:** NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.  
+> Published by **LogosForge Studios (GoyDevv)** · Contact: `Bludosdevsupport@gmail.com` · [Privacy Policy](PRIVACY.md) · [Security Policy](SECURITY.md)
+
+
+**Native Rust + Vulkan Minecraft Client & WebAssembly Modding Platform for Android**
+
+[![Release](https://img.shields.io/github/v/release/LogosForgeStudios/Diamond-Launcher?style=flat-square&label=Release&color=FFFFFF&labelColor=141414)](https://github.com/LogosForgeStudios/Diamond-Launcher/releases)
+[![Platform](https://img.shields.io/badge/Android-8.0%2B-FFFFFF?style=flat-square&labelColor=141414)](https://github.com/LogosForgeStudios/Diamond-Launcher/releases)
+[![Engine](https://img.shields.io/badge/Engine-Rust_%2B_Vulkan_(wgpu)-FFFFFF?style=flat-square&labelColor=141414)](#architecture)
+[![Mod API](https://img.shields.io/badge/DiamondMOD-v1.0.1.00_(.dmod)-FFFFFF?style=flat-square&labelColor=141414)](#modding-with-dmod)
+[![License](https://img.shields.io/badge/License-Proprietary_%2B_Upstream_MIT-FFFFFF?style=flat-square&labelColor=141414)](#credits--license)
+
+Built by **[GoyDevv](https://github.com/GoyDevv)** at **[LogosForge Studios](https://github.com/LogosForgeStudios)**
+
+</div>
+
+---
+
+## Overview
+
+**Diamond Launcher** is a native Android Minecraft launcher and client powered by the **Horizon** Rust + Vulkan rendering engine and a sandboxed WebAssembly (`.dmod`) modding runtime. Designed with a sharp, pitch-black monochrome interface inspired by the Main, Material You dynamic theming, and a custom HSV color wheel, it delivers smooth multiplayer networking, full touch & hardware keyboard/mouse support, and automatic OTA updates from GitHub Releases.
+
+---
+
+## Key Features
+
+- **Native Rust + Vulkan Engine (Horizon):** Built in Rust with `wgpu-hal` / Vulkan and `mimalloc` for Arm Mali and Qualcomm Adreno mobile GPUs, featuring fast chunk streaming, `TCP_QUICKACK` multiplayer networking, and zero-copy JNI surfaces.
+- **Sandboxed WebAssembly Modding (`.dmod`):** Powered by `wasmi` (`diamond-dmod-core`) with declarative `dmod.json` settings that sync seamlessly between Launcher Settings and the in-game Mods menu, plus one-tap **Outdated Mod Migration**.
+- **Precision Touch Controls & Visual Main:** Full drag-and-drop button and joystick layout editor, custom opacity and sizing, IME-aware overlay clipping so the Android keyboard always sits cleanly above controls, and full touch keyboard input (backspace, autocorrect, and spacebar cursor swipe).
+- **In-Game Virtual Mouse & Hardware KBM Pointer Capture:** Sleek customizable virtual cursor (`Diamond Arrow`, `Classic Arrow`, `Dot Ring`, `Pixel Crosshair`, `MC Cross`, or `Custom PNG`) constrained strictly inside the game viewport with adjustable size, speed, opacity, and color. Connected USB/Bluetooth keyboards and mice send inputs directly to the game with Android Pointer Capture hardlocked to the center, smoothly driving the virtual cursor in menus.
+- **Customizable Themes:** Main pure monochrome default, Material You dynamic colors (Android 12+), and an interactive HSV Color Wheel with persistent saving across every screen.
+- **Built-in OTA Updater:** Automatic GitHub Releases check with CPU ABI matching (`arm64-v8a`, `armeabi-v7a`, `x86_64`, `x86`, `universal`) and `SHA256SUMS.txt` integrity verification.
+
+---
+
+## Getting Started Guide
+
+### 1. Download & Install
+1. Go to the **[Releases](https://github.com/LogosForgeStudios/Diamond-Launcher/releases)** page.
+2. Download the APK matching your device (`arm64-v8a` for almost all modern Android phones and tablets, or `universal` if unsure).
+3. Install the APK and grant storage permissions when prompted.
+
+### 2. First Launch & Setup
+1. Open **Diamond Launcher** and select your profile/account in **Settings**.
+2. Visit **Settings → Controls** to customize your touch layout in the **Main** or tune your **Virtual Mouse** style, size, speed, opacity, and color.
+3. Visit **Settings → Appearance** to switch between **Main** (default monochrome), **Material You**, or **Custom** (interactive HSV color wheel).
+4. Tap **Play** to launch into Singleplayer or Multiplayer.
+
+### 3. Hardware Keyboard & Mouse
+- Connect any USB-C or Bluetooth keyboard and mouse.
+- During 3D gameplay, the system pointer is hardlocked in the center via Android Pointer Capture and sends raw relative camera movement directly to the engine.
+- When opening menus, chat, or your inventory, the hardware mouse remains hardlocked and drives the customizable in-game virtual cursor smoothly inside the game viewport.
+
+---
+
+## Modding with `.dmod`
+
+Diamond Launcher runs sandboxed WebAssembly mods packaged as `.dmod` ZIP archives containing `dmod.json` and `mod.wasm`.
+
+1. Open the **Manage → Mods** tab and tap **Import .dmod**.
+2. If a community mod targets an older API version, Diamond Launcher will prompt you with an **Outdated Mod Version** warning and a one-tap **Migrate Mod** button (automatically saving a `.bak` backup before updating `dmod.json`).
+3. Mods with a `"settings"` array in `dmod.json` automatically appear in both **Manage → Mods → Settings** and the **in-game Mods → Settings** menu.
+
+---
+
+## Building from Source
+
+```bash
+# 1. Build native Rust JNI library (requires Android NDK + cargo-ndk)
+cd horizon-backend
+cargo ndk -t arm64-v8a -P 26 -o ../app/src/main/jniLibs build --release -p horizon-android-jni
+
+# 2. Assemble release APK (requires JDK 21 + Android SDK)
+cd ..
+./gradlew assembleRelease -PenableAbiSplits=true
+```
+
+---
+
+## Credits & License
+
+- **GoyDevv (LogosForge Studios)** — Creator & Lead Developer
+- **Horizon Engine** — Native Rust + Vulkan Minecraft runtime
+- **Open-Source Community** — Built with MIT / Apache-2.0 open-source Rust crates, Wasmi, Jetpack Compose, Material 3, and community `.dmod` authors.
+
+## Compliance, Security & Transparency Roadmap (Target: `v1.0.0.200`)
+
+We are actively resolving every legal, licensing, and security audit item in the open. Below is our live progress tracker:
+
+### Completed (`v1.0.0.000`)
+- [x] **Keystore & Secrets Hygiene**: Removed all signing keystores from the repository and wiped legacy git history; release signing runs strictly via encrypted GitHub Actions Secrets (`KEYSTORE_BASE64`).
+- [x] **Mandatory Mojang Non-Affiliation Disclaimer**: Added prominently to `README.md`, release notes, and repository documentation.
+- [x] **CI Least-Privilege & Artifact-Only Commits**: Regular commits build & sign into GitHub Actions Artifacts only (no auto-tagging), with `contents: read` on build jobs and `contents: write` restricted strictly to tagged releases.
+- [x] **Android Backup Exclusions**: Excluded `accounts.json`, `launcher_profiles.json`, `sessions/`, and `horizon_diamond_prefs.xml` from Android Auto Backup and device transfer.
+- [x] **Community & Policy Files**: Added `SECURITY.md`, `PRIVACY.md`, `CODE_OF_CONDUCT.md`, and `.github/FUNDING.yml` (voluntary GitHub Sponsors only—zero paywalled APKs or in-game perks).
+
+### Actively In Progress (Scheduled for `v1.0.0.200`)
+- [ ] **On-Device Resource Generation from User's Licensed Minecraft JAR**: Replacing pre-packaged `horizon-resources.zip` with on-device generation strictly from the authenticated user's own licensed Minecraft JARs — actively being implemented immediately.
+- [ ] **Official LogosForge Studios Microsoft Entra AppID**: Replacing the temporary placeholder OAuth Client ID (`MicrosoftAuthClient.kt`) with our own LogosForge Studios Microsoft Entra AppID (currently undergoing Mojang AppID review — temporary and will be replaced in `v1.0.0.200`), and gating Mojang downloads on verified Java Edition ownership.
+- [ ] **Android Keystore Token Encryption & SAF Isolation**: Moving local auth tokens into internal encrypted storage (`EncryptedSharedPreferences` / Android Keystore) and blocking credential paths in `DiamondStorageProvider`.
+- [ ] **DiamondHUB UGC Legal & Mod Verification**: Filing U.S. Copyright Office DMCA § 512(c)(2) Designated Agent, publishing DiamondHUB Terms of Service / DMCA / TAKE IT DOWN 48-hr & EU DSA Art. 16 reporting, COPPA 13+ age gate, and enforcing HTTPS-only + SHA-256 + `DmodValidator` checks on all hub downloads.
+- [ ] **License, Font & Brand Asset Parity**: Renaming `google_sans_*.ttf` to `plus_jakarta_sans_*.ttf` with bundled SIL OFL-1.1 texts, syncing `THIRD_PARTY_NOTICES.md` with an in-app viewer in `Settings → About`, fixing `horizon-backend` workspace license overrides, replacing Minecraft block iconography with original LogosForge artwork, and updating `.dmod` sample license notices.
+- [ ] **16 KB Native Page Alignment & `targetSdk = 36`**: Rebuilding `arm64-v8a/libmc264_android.so` with NDK r28c for 16 KB alignment and bumping `targetSdk` to 36.

@@ -1,0 +1,31 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/mc264-core",
+    "crates/mc264-assets",
+    "crates/mc264-registry",
+    "crates/mc264-render",
+    "crates/mc264-world",
+    "crates/mc264-physics",
+    "crates/mc264-entity",
+    "crates/mc264-audio",
+    "crates/mc264-ui",
+    "crates/mc264-protocol",
+    "crates/mc264-android",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "Proprietary"
+publish = false
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+png = "0.17"
+bytemuck = { version = "1", features = ["derive"] }
+hashbrown = { version = "0.15", features = ["serde"] }

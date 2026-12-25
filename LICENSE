@@ -1,0 +1,130 @@
+PROPRIETARY CONTRIBUTION-ONLY & ATTRIBUTION SOFTWARE LICENSE
+ALL RIGHTS RESERVED
+
+Copyright (c) 2026 LogosForge Studios (Blad / GoyDevv). All rights reserved.
+
+This License governs **Diamond Launcher** and **DiamondMOD API (`diamond-api`)**,
+including all original source code, modifications, additions, Rust crates (`diamond-api`,
+`mc264-engine`, and LogosForge Studios modifications inside `horizon-backend`),
+Kotlin/Android sources, JNI/NDK bridges, shaders, schemas, binaries, assets, artwork,
+documentation, and build artifacts authored by LogosForge Studios (collectively, the
+"Proprietary Software"). The Proprietary Software is the exclusive, proprietary
+intellectual property of **LogosForge Studios**.
+
+COMBINED LICENSING BOUNDARY (PROPRIETARY + UPSTREAM MIT):
+Diamond Launcher is built on top of unmodified upstream components from the MIT-licensed
+Horizon engine (`horizon-backend/`, Copyright (c) 2026 Ludovic Marie and the Horizon
+contributors). Both licenses apply together without conflict:
+  - All unmodified upstream Horizon base files remain licensed under the MIT License
+    (preserved verbatim in `horizon-backend/LICENSE` and `THIRD_PARTY_NOTICES.md`).
+  - All code, modifications, features, UI/UX, JNI bridges, shaders, DiamondMOD API
+    components, and assets written or added by LogosForge Studios are governed exclusively
+    by this Proprietary License (All Rights Reserved).
+
+================================================================================
+1. OWNERSHIP & RESERVATION OF RIGHTS
+================================================================================
+All title, ownership rights, and intellectual property rights in and to the Software
+remain exclusively with LogosForge Studios. Except for the narrow, revocable permissions
+expressly stated in Section 2 (Forking for Contribution Only), no license, ownership,
+or right of any kind is granted, whether by implication, estoppel, or otherwise.
+
+================================================================================
+2. PERMITTED USE: FORKING STRICTLY FOR CONTRIBUTION ONLY
+================================================================================
+We warmly welcome, respect, and appreciate community contributors who want to help
+improve Diamond Launcher and DiamondMOD API.
+
+You are granted a limited, non-exclusive, non-transferable, revocable permission to
+fork or clone the official repository **SOLELY** for the purpose of:
+  (a) developing bug fixes, optimizations, documentation, or features intended to be
+      submitted back to the official LogosForge Studios repository via Pull Request; and
+  (b) building and testing your proposed changes locally in order to verify your
+      contribution before submission.
+
+Any other use of a fork or clone — including publishing binaries, distributing modified
+versions, re-hosting the repository, operating a competing or derivative project, or
+maintaining an independent long-lived fork — is **strictly prohibited** and immediately
+terminates this permission.
+
+================================================================================
+3. VOLUNTARY CONTRIBUTIONS, OWNERSHIP ASSIGNMENT & CONTRIBUTOR CREDIT
+================================================================================
+All contributions submitted to Diamond Launcher or DiamondMOD API (including code,
+shaders, assets, documentation, pull requests, patches, or suggestions — each a
+"Contribution") are strictly voluntary and made without expectation of compensation.
+
+  (a) Full Ownership Assignment: By submitting a Contribution, you irrevocably assign
+      and transfer to LogosForge Studios all right, title, and interest worldwide in
+      and to your Contribution, including all copyrights, patent rights, and related
+      intellectual property rights. Contributors do NOT retain ownership over
+      contributed code. Where an outright assignment is not permitted under applicable
+      local law, you grant LogosForge Studios an exclusive, perpetual, irrevocable,
+      worldwide, royalty-free, transferable, and sublicensable license to use, modify,
+      reproduce, distribute, relicense, and commercialize your Contribution in any
+      form, and you waive any moral rights to the fullest extent permitted by law.
+  (b) Contributor Representation: You represent that your Contribution is your original
+      work and that you have the legal authority to make this assignment without
+      violating any third-party rights or employment agreements.
+  (c) Permanent Public Credit: LogosForge Studios respects and values every contributor.
+      Accepted contributors will be publicly credited by name or handle as Contributors
+      (for example, in Git commit history, release notes, and/or the project's
+      Contributors / Credits section).
+
+See CONTRIBUTING.md for full contribution workflow and terms.
+
+================================================================================
+4. STRICT PROHIBITION ON COPYING, EXTRACTION & REDISTRIBUTION
+================================================================================
+Without prior express written authorization from LogosForge Studios, you may NOT:
+  - Copy, paste, extract, port, or incorporate any portion of the Software's source
+    code, shaders, architecture, assets, or binaries into another application,
+    launcher, mod loader, SDK, or project (commercial or non-commercial);
+  - Redistribute, sublicense, publish, sell, mirror, or make available the Software
+    or any modified version thereof outside of a contribution-only fork under Section 2;
+  - Reverse engineer, decompile, disassemble, or attempt to extract proprietary
+    components, except to the minimum extent expressly required by applicable law;
+  - Remove, alter, or obscure any copyright, trademark, license, or attribution notices.
+
+================================================================================
+5. MANDATORY VISIBLE ATTRIBUTION FOR LEARNED OR INDEPENDENTLY RE-IMPLEMENTED IDEAS
+================================================================================
+Studying or inspecting the Software to understand techniques, bug fixes, engine
+architecture, rendering workarounds, or design patterns does NOT grant permission to
+copy any code (which remains strictly forbidden under Section 4).
+
+Furthermore, if you study or inspect Diamond Launcher or DiamondMOD API and implement
+any fix, optimization, technique, workaround, or architectural approach learned from
+the Software in your own application or project — **even when written independently
+using your own code rather than directly copying ours** — you MUST provide clear,
+prominent, and permanently visible attribution to **Diamond Launcher / DiamondMOD API
+(LogosForge Studios)**.
+
+Required Attribution Placement:
+  - Must be displayed directly in a prominent, unobstructed, user-accessible UI
+    location inside your application or project — such as **Settings -> About**,
+    an in-app **Credits / Acknowledgments** screen, or an equivalent clearly visible
+    public screen;
+  - Must clearly state that the fix, technique, or implementation was learned from or
+    inspired by **Diamond Launcher / DiamondMOD API by LogosForge Studios**;
+  - Must NEVER be hidden behind a paywall, login wall, collapsed hidden file,
+    obfuscated notice, or inaccessible menu.
+
+================================================================================
+6. THIRD-PARTY OPEN-SOURCE COMPONENTS
+================================================================================
+Diamond Launcher incorporates certain third-party open-source software components,
+each of which remains subject to its own respective license terms. Full attributions,
+copyright notices, license texts, and required source-code disclosures (including
+MPL-2.0 components) are provided in THIRD_PARTY_NOTICES.md (and bundled in the
+application as app/src/main/assets/THIRD_PARTY_NOTICES.txt).
+
+================================================================================
+7. DISCLAIMER OF WARRANTY & LIMITATION OF LIABILITY
+================================================================================
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE, AND NONINFRINGEMENT. IN NO EVENT SHALL LOGOSFORGE STUDIOS BE
+LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+TORT, OR OTHERWISE, ARISING FROM, OUT OF, OR IN CONNECTION WITH THE SOFTWARE OR THE
+USE OR OTHER DEALINGS IN THE SOFTWARE.

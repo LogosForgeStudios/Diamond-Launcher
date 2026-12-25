@@ -1,0 +1,17 @@
+[package]
+name = "mc264-world"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Clean-room Minecraft 26.4 world, NBT, Anvil .mca, PalettedContainer (4096 biomes + fluid_count), BFS lighting, 11-stage ChunkStatus, and 26.4 worldgen"
+
+[dependencies]
+mc264-core = { path = "../mc264-core" }
+mc264-assets = { path = "../mc264-assets" }
+mc264-registry = { path = "../mc264-registry" }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+flate2.workspace = true
+hashbrown.workspace = true

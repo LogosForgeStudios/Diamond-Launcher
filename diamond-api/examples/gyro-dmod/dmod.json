@@ -1,0 +1,8 @@
+{
+  "id": "gyro_mod",
+  "name": "Gyroscope Camera",
+  "version": "1.0.0",
+  "author": "GoyDevv",
+  "description": "Dynamic camera roll & HUD orientation indicator powered by DiamondAPI v1 WebAssembly",
+  "entry": "mod.wasm"
+}

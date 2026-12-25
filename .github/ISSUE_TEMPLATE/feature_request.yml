@@ -1,0 +1,40 @@
+name: "Feature Request"
+description: "Propose a new feature, UI/UX improvement, engine optimization, or DiamondMOD API addition."
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: "Area"
+      options:
+        - "Launcher UI / UX (Material 3 Expressive)"
+        - "Native Engine / Rendering / Performance"
+        - "Touch Controls / Gamepad / KBM"
+        - "DiamondMOD API (.dmod / WASM)"
+        - "Discover / DiamondHUB Integration"
+        - "Updater / CI / Packaging"
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: "Problem or Motivation"
+      description: "What limitation or friction does this solve?"
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: "Proposed Solution"
+      description: "Describe how you envision this working."
+    validations:
+      required: true
+
+  - type: textarea
+    id: context
+    attributes:
+      label: "Mockups / References (Optional)"
+      description: "Add screenshots, sketches, or reference links."

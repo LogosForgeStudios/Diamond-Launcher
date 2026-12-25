@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "id": "example_c_mod",
+  "name": "Example C Mod",
+  "version": "1.0.0",
+  "api_version": "1.0.100",
+  "environment": "*",
+  "author": "Your Name",
+  "description": "Minimal DiamondAPI v7 WebAssembly mod written in C.",
+  "entry": "mod.wasm"
+}

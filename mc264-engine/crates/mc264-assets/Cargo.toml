@@ -1,0 +1,16 @@
+[package]
+name = "mc264-assets"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Clean-room Minecraft 26.4 official JAR, resource pack (104.0), data pack (129.0), atlas, blockstate, model, item, texture, lang, and sound loader"
+
+[dependencies]
+mc264-core = { path = "../mc264-core" }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+zip.workspace = true
+png.workspace = true
+hashbrown.workspace = true

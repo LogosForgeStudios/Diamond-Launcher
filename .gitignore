@@ -1,0 +1,23 @@
+*.iml
+.gradle
+/local.properties
+/.idea
+.DS_Store
+/build
+/captures
+.externalNativeBuild
+.cxx
+local.properties
+.freebuff
+.kotlin
+*.jks
+*.keystore
+target/
+**/target/
+horizon-backend/target/
+
+# Temporary shader test artifacts
+*.wgsl.tmp
+*.spv.tmp
+shader_test_output/
+shaderpacks_tmp/

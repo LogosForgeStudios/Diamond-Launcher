@@ -1,0 +1,11 @@
+[package]
+name = "mc264-ui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Clean-room Minecraft 26.4 UI batcher, 9-slice sprites, inventory/crafting, JukeboxScreen playlist menu, and modular F3 debug overlay"
+
+[dependencies]
+mc264-core = { path = "../mc264-core" }
+serde_json.workspace = true

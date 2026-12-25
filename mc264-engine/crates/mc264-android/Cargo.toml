@@ -1,0 +1,29 @@
+[package]
+name = "mc264-android"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Clean-room Android NativeActivity/JNI bridge entrypoint (libmc264_android.so) for standalone Minecraft 26.4 engine"
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[features]
+default = []
+gpu-wgpu = ["mc264-render/gpu-wgpu", "dep:wgpu", "dep:raw-window-handle"]
+
+[dependencies]
+mc264-core = { path = "../mc264-core" }
+mc264-assets = { path = "../mc264-assets" }
+mc264-registry = { path = "../mc264-registry" }
+mc264-render = { path = "../mc264-render" }
+mc264-world = { path = "../mc264-world" }
+mc264-physics = { path = "../mc264-physics" }
+mc264-entity = { path = "../mc264-entity" }
+mc264-audio = { path = "../mc264-audio" }
+mc264-ui = { path = "../mc264-ui" }
+mc264-protocol = { path = "../mc264-protocol" }
+jni = "0.21"
+wgpu = { version = "24", default-features = false, features = ["wgc", "wgsl"], optional = true }
+raw-window-handle = { version = "0.6", optional = true }

@@ -1,0 +1,46 @@
+name: "Mod / Shaderpack Compatibility"
+description: "Report an issue with a .dmod mod, shaderpack, or resource pack running in Diamond Launcher."
+title: "[Compat]: "
+labels: ["compatibility", "dmod"]
+body:
+  - type: input
+    id: mod_name
+    attributes:
+      label: "Mod / Shaderpack Name & Version"
+      placeholder: "e.g. AppleSkin 3.0.10 (.dmod) or Complementary Reimagined"
+    validations:
+      required: true
+
+  - type: input
+    id: source_link
+    attributes:
+      label: "DiamondHUB / Modrinth Link"
+      placeholder: "https://diamondhub-7lg.pages.dev/project/..."
+
+  - type: dropdown
+    id: pack_type
+    attributes:
+      label: "Type"
+      options:
+        - ".dmod (DiamondAPI 1.0.100)"
+        - "Shaderpack"
+        - "Resource Pack"
+        - "Modpack"
+    validations:
+      required: true
+
+  - type: input
+    id: device_gpu
+    attributes:
+      label: "Device & GPU"
+      placeholder: "e.g. Mali-G52 / Adreno 650 / Android 15"
+    validations:
+      required: true
+
+  - type: textarea
+    id: behavior
+    attributes:
+      label: "Observed Behavior vs. Expected Behavior"
+      description: "Include screenshots, shader errors, or missing HUD/config behavior."
+    validations:
+      required: true

@@ -1,0 +1,8 @@
+{
+  "id": "horror_optimizer",
+  "name": "Horror & Optimizer Mod",
+  "version": "2.0.0",
+  "author": "GoyDevv",
+  "description": "Atmospheric horror effects & rendering optimizations via DiamondAPI v2 WebAssembly",
+  "entry": "mod.wasm"
+}

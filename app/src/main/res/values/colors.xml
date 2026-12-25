@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="black">#FF000000</color>
+    <color name="white">#FFFFFFFF</color>
+    <color name="launcher_background">#FF050508</color>
+    <color name="gothic_pitch_black">#FF050508</color>
+    <color name="gothic_obsidian">#FF0B0B0F</color>
+    <color name="gothic_surface">#FF131318</color>
+    <color name="gothic_surface_elevated">#FF1B1B22</color>
+    <color name="gothic_border">#FF2A2A32</color>
+    <color name="gothic_border_highlight">#FF484854</color>
+    <color name="gothic_amethyst">#FFFFFFFF</color>
+    <color name="gothic_silver">#FFFFFFFF</color>
+    <color name="gothic_muted_silver">#FFA0A0AC</color>
+</resources>

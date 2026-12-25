@@ -1,0 +1,87 @@
+name: "Bug Report"
+description: "Report a crash, rendering glitch, control bug, or launcher issue in Diamond Launcher."
+title: "[Bug]: "
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ### Before Submitting
+        Please confirm you are on the latest release from **LogosForgeStudios/Diamond-Launcher** and provide accurate device/architecture details so we can reproduce the issue quickly.
+
+  - type: input
+    id: launcher_version
+    attributes:
+      label: "Diamond Launcher Version"
+      description: "Found in Settings → About (e.g. v1.0.100 / v21)"
+      placeholder: "v1.0.100"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: abi
+    attributes:
+      label: "APK Architecture (ABI)"
+      options:
+        - "arm64-v8a (64-bit ARM)"
+        - "armeabi-v7a (32-bit ARM)"
+        - "x86_64 (64-bit x86)"
+        - "x86 (32-bit x86)"
+        - "universal"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: mc_engine
+    attributes:
+      label: "Minecraft Engine Version"
+      options:
+        - "MC 26.4.1 (Deep Freeze)"
+        - "MC 26.4"
+        - "MC 26.3 (Horizon)"
+        - "Launcher UI / Not In-Game"
+    validations:
+      required: true
+
+  - type: input
+    id: device
+    attributes:
+      label: "Device Model, GPU & Android Version"
+      description: "Include phone/tablet model, SoC/GPU (e.g. Mali-G52, Adreno 740), and Android version."
+      placeholder: "e.g. Vivo Y28 / Mali-G52 / Android 15 (Funtouch OS 15)"
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: "What Happened?"
+      description: "Describe the bug clearly and concisely."
+      placeholder: "Explain what went wrong..."
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: "Steps to Reproduce"
+      value: |
+        1. Open Diamond Launcher
+        2. Go to ...
+        3. Tap ...
+        4. Observe error
+    validations:
+      required: true
+
+  - type: textarea
+    id: mods
+    attributes:
+      label: "Installed .dmod Mods / Shaderpacks (if any)"
+      placeholder: "e.g. AppleSkin 3.0.10, Iris Shaders, or None"
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: "Crash Logs / Screenshots / Screen Recording"
+      description: "Attach screenshots or paste relevant logcat / crash output."
+      render: text

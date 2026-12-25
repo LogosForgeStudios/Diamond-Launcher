@@ -1,0 +1,232 @@
+package com.logosforgestudios.diamond.engine
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+
+object DiamondHubClient {
+    const val SITE_URL = "https:" + "/" + "/diamondhub-7lg.pages.dev"
+    private const val API_BASE = "https:" + "/" + "/diamondhub-7lg.pages.dev/api/v1"
+    private const val USER_AGENT = "Mozilla/5.0 (Linux; Android 15; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+
+    private fun normalizeImageUrl(raw: String?): String? {
+        val v = raw?.trim().orEmpty()
+        if (v.isEmpty() || v.equals("null", ignoreCase = true)) return null
+        return when {
+            v.startsWith("http://", ignoreCase = true) || v.startsWith("https://", ignoreCase = true) -> v
+            v.startsWith("data:image/", ignoreCase = true) -> v
+            v.startsWith("/") -> "$SITE_URL$v"
+            else -> null
+        }
+    }
+
+    private fun normalizeHttpUrl(raw: String?): String? {
+        val v = raw?.trim().orEmpty()
+        if (v.isEmpty() || v.equals("null", ignoreCase = true)) return null
+        return if (v.startsWith("http://", ignoreCase = true) || v.startsWith("https://", ignoreCase = true)) v else null
+    }
+
+    suspend fun searchProjects(
+        query: String = "",
+        category: String = "mod",
+        sort: String = "popular",
+        mcVersion: String? = null,
+        limit: Int = 24,
+    ): Result<List<ModrinthProjectHit>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val sb = StringBuilder("$API_BASE/projects?category=${URLEncoder.encode(category, "UTF-8")}&sort=${URLEncoder.encode(sort, "UTF-8")}&limit=$limit")
+            if (query.isNotBlank()) {
+                sb.append("&q=").append(URLEncoder.encode(query.trim(), "UTF-8"))
+            }
+            if (!mcVersion.isNullOrBlank() && mcVersion != "Any") {
+                sb.append("&mc_version=").append(URLEncoder.encode(mcVersion, "UTF-8"))
+            }
+            val root = JSONObject(getJson(sb.toString()))
+            val arr = root.optJSONArray("projects") ?: JSONArray()
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val authorObj = obj.optJSONObject("author")
+                    val authorName = authorObj?.optString("display_name").orEmpty()
+                        .ifBlank { authorObj?.optString("username").orEmpty() }
+                        .ifBlank { "Creator" }
+                    val tagsArr = obj.optJSONArray("tags") ?: JSONArray()
+                    val tags = buildList {
+                        for (t in 0 until tagsArr.length()) {
+                            val v = tagsArr.optString(t).trim()
+                            if (v.isNotEmpty()) add(v)
+                        }
+                    }
+                    val iconUrl = normalizeImageUrl(obj.optString("icon_url"))
+                    val featuredImg = normalizeImageUrl(obj.optString("featured_image"))
+                        ?: normalizeImageUrl(obj.optString("banner_url"))
+                    add(
+                        ModrinthProjectHit(
+                            projectId = obj.optString("slug"),
+                            slug = obj.optString("slug"),
+                            title = obj.optString("title"),
+                            description = obj.optString("summary"),
+                            author = authorName,
+                            downloads = obj.optLong("downloads", 0L),
+                            iconUrl = iconUrl,
+                            projectType = obj.optString("category", "mod"),
+                            featuredGalleryUrl = featuredImg,
+                            categories = tags,
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    suspend fun fetchProjectDetails(slug: String): Result<ModrinthProjectDetails> = withContext(Dispatchers.IO) {
+        runCatching {
+            val root = JSONObject(getJson("$API_BASE/projects/${URLEncoder.encode(slug, "UTF-8")}"))
+            val p = root.getJSONObject("project")
+            val galArr = root.optJSONArray("gallery") ?: JSONArray()
+            val gallery = buildList {
+                for (i in 0 until galArr.length()) {
+                    val g = galArr.optJSONObject(i) ?: continue
+                    val u = normalizeImageUrl(g.optString("image_url"))
+                    if (u != null) {
+                        add(
+                            ModrinthGalleryItem(
+                                url = u,
+                                title = g.optString("caption"),
+                                description = "",
+                                featured = i == 0,
+                            )
+                        )
+                    }
+                }
+            }
+            val tagsArr = p.optJSONArray("tags") ?: JSONArray()
+            val tags = buildList {
+                for (i in 0 until tagsArr.length()) {
+                    val t = tagsArr.optString(i).trim()
+                    if (t.isNotEmpty()) add(t)
+                }
+            }
+            val pSlug = p.optString("slug", slug).ifBlank { slug }
+            ModrinthProjectDetails(
+                projectId = pSlug,
+                slug = pSlug,
+                title = p.optString("title"),
+                description = p.optString("summary"),
+                body = p.optString("description"),
+                iconUrl = normalizeImageUrl(p.optString("icon_url")),
+                downloads = p.optLong("downloads", 0L),
+                followers = p.optLong("followers_count", 0L),
+                categories = tags,
+                gallery = gallery,
+                projectUrl = "$SITE_URL/project/$pSlug",
+                sourceUrl = normalizeHttpUrl(p.optString("source_url")),
+                issuesUrl = normalizeHttpUrl(p.optString("issues_url")),
+                wikiUrl = normalizeHttpUrl(p.optString("wiki_url")),
+                discordUrl = normalizeHttpUrl(p.optString("discord_url")),
+            )
+        }
+    }
+
+    suspend fun fetchProjectVersions(slug: String): Result<List<ModrinthVersionEntry>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val root = JSONObject(getJson("$API_BASE/projects/${URLEncoder.encode(slug, "UTF-8")}"))
+            val arr = root.optJSONArray("versions") ?: JSONArray()
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val v = arr.optJSONObject(i) ?: continue
+                    val mcArr = v.optJSONArray("mc_versions") ?: JSONArray()
+                    val mcList = buildList {
+                        for (m in 0 until mcArr.length()) {
+                            val mv = mcArr.optString(m).trim()
+                            if (mv.isNotEmpty()) add(mv)
+                        }
+                    }
+                    val dlPath = v.optString("download_url").trim()
+                    val fullUrl = if (dlPath.startsWith("http")) dlPath else "$SITE_URL$dlPath"
+                    val file = ModrinthVersionFile(
+                        url = fullUrl,
+                        filename = v.optString("file_name", "${slug}.dmod"),
+                        sizeBytes = v.optLong("file_size", 0L),
+                        primary = true,
+                    )
+                    add(
+                        ModrinthVersionEntry(
+                            id = v.optString("id"),
+                            name = v.optString("title"),
+                            versionNumber = v.optString("version_number"),
+                            versionType = v.optString("release_type", "release"),
+                            gameVersions = mcList,
+                            loaders = listOf("dmod"),
+                            datePublished = v.optString("created_at"),
+                            downloads = v.optLong("downloads", 0L),
+                            primaryFile = file,
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    suspend fun downloadLatestProjectFile(slug: String, targetDir: File): Result<File> = withContext(Dispatchers.IO) {
+        runCatching {
+            val versions = fetchProjectVersions(slug).getOrThrow()
+            val primary = versions.firstOrNull()?.primaryFile ?: error("No release file found for $slug")
+            downloadVersionFile(primary, targetDir).getOrThrow()
+        }
+    }
+
+    suspend fun downloadVersionFile(file: ModrinthVersionFile, targetDir: File): Result<File> = withContext(Dispatchers.IO) {
+        runCatching {
+            if (!targetDir.exists()) targetDir.mkdirs()
+            val safeName = file.filename.replace(Regex("[^a-zA-Z0-9._-]"), "_").ifBlank { "mod.dmod" }
+            val outFile = File(targetDir, safeName)
+            val tmpFile = File(targetDir, "$safeName.part")
+            val conn = (URL(file.url).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                instanceFollowRedirects = true
+                connectTimeout = 15_000
+                readTimeout = 30_000
+                setRequestProperty("User-Agent", USER_AGENT)
+            }
+            try {
+                if (conn.responseCode !in 200..299) error("Download failed (HTTP ${conn.responseCode})")
+                conn.inputStream.use { input ->
+                    FileOutputStream(tmpFile).use { output ->
+                        input.copyTo(output)
+                    }
+                }
+            } finally {
+                conn.disconnect()
+            }
+            if (outFile.exists()) outFile.delete()
+            if (!tmpFile.renameTo(outFile)) {
+                tmpFile.copyTo(outFile, overwrite = true)
+                tmpFile.delete()
+            }
+            outFile
+        }
+    }
+
+    private fun getJson(urlStr: String): String {
+        val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 10_000
+            readTimeout = 15_000
+            setRequestProperty("User-Agent", USER_AGENT)
+            setRequestProperty("Accept", "application/json")
+        }
+        return try {
+            if (conn.responseCode !in 200..299) error("DiamondHUB HTTP ${conn.responseCode}")
+            conn.inputStream.bufferedReader().use { it.readText() }
+        } finally {
+            conn.disconnect()
+        }
+    }
+}

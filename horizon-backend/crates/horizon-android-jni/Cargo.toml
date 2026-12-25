@@ -1,0 +1,42 @@
+[package]
+name = "horizon-android-jni"
+version = "0.2.0"
+edition.workspace = true
+license-file.workspace = true
+rust-version.workspace = true
+description = "Android JNI bridge for Diamond Launcher into Horizon Rust Minecraft client and platform backend"
+
+[lib]
+name = "horizon_android_jni"
+crate-type = ["cdylib"]
+
+[dependencies]
+diamond-dmod-core = { path = "../diamond-dmod-core" }
+jni = "0.21"
+libc = "0.2"
+serde_json = "1"
+sha1 = "0.10"
+
+# Horizon crates
+horizon-platform  = { path = "../horizon-platform", features = ["prepare", "protocol", "world"] }
+# The game's `entry` (and the Android event-loop hook it builds the window with).
+# Audio feature enabled for Android; device probe thread is guarded in audio.rs.
+horizon-client     = { path = "../horizon-client", default-features = false }
+horizon-threads    = { path = "../horizon-threads" }
+horizon-shader-api = { path = "../horizon-shader-api" }
+horizon-mods       = { path = "../horizon-mods", features = ["index"] }
+
+# winit must resolve android-activity with a backend.  On Android we use the
+# NativeActivity backend (matches AndroidManifest.xml's NativeActivity base
+# class and the `android.app.lib_name` meta-data key).
+# `android-native-activity` is winit's feature that enables the native-activity
+# backend of android-activity; it must appear in the binary crate so the
+# feature is unified across the whole graph.
+winit = { version = "0.30.13", features = ["android-native-activity"] }
+
+# Explicit direct dep so cargo unifies the feature with winit's transitive one.
+[target.'cfg(target_os = "android")'.dependencies]
+android-activity = { version = "0.6", features = ["native-activity"] }
+
+[lints]
+workspace = true

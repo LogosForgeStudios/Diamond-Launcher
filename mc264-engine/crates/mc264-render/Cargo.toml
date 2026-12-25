@@ -1,0 +1,21 @@
+[package]
+name = "mc264-render"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Clean-room Mali-G52 TBDR renderer: budgets, reversed-Z sky occluder, atlas packer, greedy mesher, VisGraph, Vulkan SPIR-V validated WGSL shaders, and optional wgpu Vulkan backend"
+
+[features]
+default = []
+gpu-wgpu = ["dep:wgpu"]
+
+[dependencies]
+mc264-core = { path = "../mc264-core" }
+mc264-assets = { path = "../mc264-assets" }
+bytemuck.workspace = true
+hashbrown.workspace = true
+wgpu = { version = "24", default-features = false, features = ["wgc", "wgsl"], optional = true }
+
+[dev-dependencies]
+naga = { version = "24", features = ["wgsl-in", "spv-out"] }

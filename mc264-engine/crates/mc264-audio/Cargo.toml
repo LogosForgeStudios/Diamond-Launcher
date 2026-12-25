@@ -1,0 +1,16 @@
+[package]
+name = "mc264-audio"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Clean-room Minecraft 26.4 audio mixer, OGG Vorbis streaming decoder, 11 SoundSource categories, 3D attenuation, 24 MB SFX LRU, and Jukebox playlists"
+
+[dependencies]
+mc264-core = { path = "../mc264-core" }
+mc264-registry = { path = "../mc264-registry" }
+hashbrown.workspace = true
+lewton = "0.10"
+
+[dev-dependencies]
+serde_json.workspace = true

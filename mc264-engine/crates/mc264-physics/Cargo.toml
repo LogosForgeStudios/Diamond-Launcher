@@ -1,0 +1,11 @@
+[package]
+name = "mc264-physics"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Clean-room Minecraft 26.4 physics: 18 poses, swept VoxelShape collision, auto-step, friction, powder snow, Elytra, and EntityFluidInteraction"
+
+[dependencies]
+mc264-core = { path = "../mc264-core" }
+mc264-registry = { path = "../mc264-registry" }

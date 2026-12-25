@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "id": "example_rust_mod",
+  "name": "Example Rust Mod",
+  "version": "1.0.0",
+  "api_version": "1.0.1.00",
+  "environment": "client",
+  "authors": ["Your Name"],
+  "license": "MIT",
+  "description": "Starter DiamondAPI 1.0.1.00 WebAssembly mod built with the Diamond Development Kit (DDK).",
+  "wasm": "mod.wasm",
+  "capabilities": ["read_world", "render_overlay", "config_io"],
+  "settings": [
+    {
+      "key": "show_hud_badge",
+      "label": "Show HUD Badge",
+      "description": "Display the live FPS & instance badge on the HUD.",
+      "type": "toggle",
+      "default": true
+    }
+  ]
+}

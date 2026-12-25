@@ -1,0 +1,10 @@
+[package]
+name = "mouse-tweaks-dmod"
+version = "2.26.0"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+diamond-api = { path = "../.." }

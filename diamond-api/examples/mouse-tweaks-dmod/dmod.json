@@ -1,0 +1,8 @@
+{
+  "id": "mouse_tweaks",
+  "name": "Mouse Tweaks (DiamondAPI v4)",
+  "version": "2.26.0",
+  "author": "YaLTeR / GoyDevv",
+  "description": "Complete Forge/Fabric MouseTweaks port for DiamondAPI v4: RMB drag distribute, LMB drag gather, Shift+LMB quick-move sweep, scroll wheel item transfer, and 1-click inventory sorting.",
+  "entry": "mod.wasm"
+}

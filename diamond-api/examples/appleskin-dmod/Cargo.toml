@@ -1,0 +1,10 @@
+[package]
+name = "appleskin-dmod"
+version = "3.0.10"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+diamond-api = { path = "../.." }

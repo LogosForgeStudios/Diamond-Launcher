@@ -1,0 +1,10 @@
+[package]
+name = "horizon-version"
+version = "0.1.0"
+edition.workspace = true
+license-file.workspace = true
+rust-version.workspace = true
+description = "Multi-version Minecraft Java Edition protocol and gameplay profile definitions"
+
+[lints]
+workspace = true

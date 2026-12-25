@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: DiamondHUB Mod Portal
+    url: https://diamondhub-7lg.pages.dev
+    about: Browse, publish, and manage .dmod mods, shaders, resource packs, and modpacks.
+  - name: Security & License Inquiries
+    url: mailto:Bludosdevsupport@gmail.com
+    about: Report vulnerabilities privately or contact LogosForge Studios regarding licensing.
