@@ -404,9 +404,9 @@ impl Game<'_> {
                 let auto = !budgeted;
                 let auto_time = if cfg!(target_os = "android") {
                     if arriving {
-                        std::time::Duration::from_micros(2500)
+                        std::time::Duration::from_micros(4500)
                     } else {
-                        std::time::Duration::from_micros(1500)
+                        std::time::Duration::from_micros(2500)
                     }
                 } else if arriving {
                     AUTO_UPLOAD_TIME_ARRIVING
@@ -415,31 +415,31 @@ impl Game<'_> {
                 };
                 let hard_time = if cfg!(target_os = "android") {
                     if arriving {
-                        std::time::Duration::from_micros(4000)
+                        std::time::Duration::from_micros(6500)
                     } else {
-                        std::time::Duration::from_micros(2500)
+                        std::time::Duration::from_micros(4000)
                     }
                 } else {
                     std::time::Duration::MAX
                 };
                 let bg_upload_cap = if cfg!(target_os = "android") && auto {
-                    if arriving { 6 } else { 3 }
+                    if arriving { 32 } else { 16 }
                 } else {
                     usize::MAX
                 };
                 let total_upload_cap = if cfg!(target_os = "android") {
-                    if arriving { 8usize } else { 4usize }
+                    if arriving { 48usize } else { 24usize }
                 } else {
                     usize::MAX
                 };
                 let auto_byte_cap = if cfg!(target_os = "android") && auto {
-                    if arriving { 1024 * 1024 } else { 512 * 1024 }
+                    if arriving { 4 * 1024 * 1024 } else { 2 * 1024 * 1024 }
                 } else {
                     0u64
                 };
                 let started = Instant::now();
                 let upload_span = horizon_client::spans::guard("upload_queue");
-                let urgent_cap = if cfg!(target_os = "android") { 4usize } else { usize::MAX };
+                let urgent_cap = if cfg!(target_os = "android") { 16usize } else { usize::MAX };
                 let mut urgent_count = 0usize;
                 while let Some((key, mesh)) = pending.last() {
                     if count >= total_upload_cap
@@ -484,6 +484,8 @@ impl Game<'_> {
                     }
                     bytes += size;
                 }
+                self.pending_upload_keys.clear();
+                self.pending_upload_keys.extend(pending.iter().map(|(k, _)| *k));
                 if pending.is_empty() {
                     self.pending_uploads_sort_key = None;
                 }

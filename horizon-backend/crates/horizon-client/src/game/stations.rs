@@ -2736,31 +2736,38 @@ impl Game<'_> {
             lines.push((horizon_client::text::Text::literal(extra_line), argb));
         }
         let lines = Self::resolved(&lines);
-        // `getEmptyBundleDescriptionTextHeight`: the empty bundle's description
-        // wrapped at the component's 96 pixel width, 9 pixels a line.
-        let description_lines = self
-            .gui
-            .atlas
-            .font
-            .split_lines(
-                &horizon_client::text::Text::translate(
-                    "item.minecraft.bundle.empty.description",
-                    &[],
-                ),
+        let is_bundle = stack.item.ends_with("bundle")
+            || stack
+                .data()
+                .is_some_and(|d| !d.bundle_contents.is_empty());
+        let description_lines = if is_bundle {
+            self.gui
+                .atlas
+                .font
+                .split_lines(
+                    &horizon_client::text::Text::translate(
+                        "item.minecraft.bundle.empty.description",
+                        &[],
+                    ),
+                    96.0,
+                )
+                .len()
+                .max(1)
+        } else {
+            1
+        };
+        let probe = if is_bundle {
+            horizon_client::item_tooltip::bundle_tooltip(
+                self.items(),
+                stack,
+                0.0,
+                0.0,
                 96.0,
+                description_lines,
             )
-            .len()
-            .max(1);
-        // The component's height does not depend on where it is drawn, so a
-        // probe at the origin gives the box its extra height.
-        let probe = horizon_client::item_tooltip::bundle_tooltip(
-            self.items(),
-            stack,
-            0.0,
-            0.0,
-            96.0,
-            description_lines,
-        );
+        } else {
+            None
+        };
         let bundle_extra = probe.as_ref().map_or(0.0, |l| l.height + 2.0);
         let dmod_food = if let Some((nutrition, saturation)) =
             horizon_client::item_sync::food(stack, self.items().get(&stack.item).and_then(|i| i.food))
@@ -2800,14 +2807,16 @@ impl Game<'_> {
         self.tooltip_box(batch, Some(stack), x, y, w, h);
         let text_h = h - extra;
         Self::tooltip_text(batch, atlas, &lines, x, y);
-        if let Some(layout) = horizon_client::item_tooltip::bundle_tooltip(
-            self.items(),
-            stack,
-            x,
-            y + text_h + 2.0,
-            w,
-            description_lines,
-        ) {
+        if is_bundle
+            && let Some(layout) = horizon_client::item_tooltip::bundle_tooltip(
+                self.items(),
+                stack,
+                x,
+                y + text_h + 2.0,
+                w,
+                description_lines,
+            )
+        {
             self.draw_bundle_tooltip(batch, &layout);
             self.draw_bundle_selected_name(batch, &layout, x, y + text_h + 2.0, w);
         }

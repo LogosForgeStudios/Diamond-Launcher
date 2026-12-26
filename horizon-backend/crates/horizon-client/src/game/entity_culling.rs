@@ -131,7 +131,7 @@ impl Game<'_> {
                                 &self.world,
                                 self.renderer.as_ref(),
                                 &self.streaming,
-                                &self.pending_uploads,
+                                &self.pending_upload_keys,
                                 proof,
                             ) =>
                         {
@@ -157,7 +157,7 @@ impl Game<'_> {
                 self.res.facts(),
                 self.renderer.as_ref(),
                 &self.streaming,
-                &self.pending_uploads,
+                &self.pending_upload_keys,
             );
             culler.hidden_camera_bounds(lo.to_array(), hi.to_array(), |pos| occluder.ready(pos))
         })
@@ -232,7 +232,7 @@ impl Game<'_> {
                             &self.world,
                             self.renderer.as_ref(),
                             &self.streaming,
-                            &self.pending_uploads,
+                            &self.pending_upload_keys,
                             proof,
                         ) =>
                     {
@@ -340,7 +340,7 @@ impl Game<'_> {
                                 &self.world,
                                 self.renderer.as_ref(),
                                 &self.streaming,
-                                &self.pending_uploads,
+                                &self.pending_upload_keys,
                                 proof,
                             ) =>
                         {
@@ -370,7 +370,7 @@ impl Game<'_> {
                 self.res.facts(),
                 self.renderer.as_ref(),
                 &self.streaming,
-                &self.pending_uploads,
+                &self.pending_upload_keys,
             );
             match bounds {
                 Some(bounds) => culler.hidden_bounds(bounds, |pos| occluder.ready(pos)),

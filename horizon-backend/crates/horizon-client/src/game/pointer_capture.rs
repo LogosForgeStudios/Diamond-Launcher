@@ -257,7 +257,15 @@ impl Game<'_> {
         if !self.internal_grab() {
             window.set_cursor_visible(!self.captured);
         }
-        crate::entry::set_android_cursor_captured(self.captured);
+        let in_gameplay = self.pending_save.is_none()
+            && !self.scripted_run()
+            && self.screen == Screen::Playing
+            && self.title.is_none()
+            && self.sign_edit.is_none()
+            && self.book.is_none()
+            && !self.dialog_open()
+            && !self.prompt_open();
+        crate::entry::set_android_cursor_captured(in_gameplay && self.captured);
     }
     /// The game's pointer grab leaves the system pointer where the person at the computer has
     /// it: a genuinely hidden `--offscreen` run, an agent's window no one has clicked yet, or a

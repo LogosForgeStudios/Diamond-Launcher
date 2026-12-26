@@ -96,7 +96,11 @@ enum Provider {
     Space(HashMap<char, f32>),
     Bitmap(Filter, HashMap<char, BitmapGlyph>),
     /// The definition, and its glyphs once read.
-    Unihex(Filter, serde_json::Value, Option<HashMap<u32, HexGlyph>>),
+    Unihex(
+        Filter,
+        serde_json::Value,
+        std::sync::Arc<std::sync::OnceLock<HashMap<u32, HexGlyph>>>,
+    ),
     TrueType(Filter, Box<TrueType>),
 }
 /// One font (`FontSet`): its providers and the glyphs resolved so far.
@@ -515,8 +519,12 @@ impl TrueType {
         )
     }
 }
-fn load_hex(root: &Path, defaults: Option<&Path>, p: &serde_json::Value) -> HashMap<u32, HexGlyph> {
-    let mut glyphs = HashMap::new();
+fn load_hex(
+    root: &Path,
+    defaults: Option<&Path>,
+    p: &serde_json::Value,
+) -> HashMap<u32, HexGlyph> {
+    let mut glyphs = HashMap::with_capacity(65536);
     let Some(file) = p["hex_file"].as_str() else {
         return glyphs;
     };
@@ -760,7 +768,20 @@ impl Font {
                         self.metrics_only,
                     ),
                 )),
-                "unihex" => Some(Provider::Unihex(Filter::of(p), p.clone(), None)),
+                "unihex" => {
+                    let cell = std::sync::Arc::new(std::sync::OnceLock::new());
+                    let bg_cell = std::sync::Arc::clone(&cell);
+                    let bg_root = self.root.to_path_buf();
+                    let bg_defaults = self.fallback.clone();
+                    let bg_def = p.clone();
+                    let _ = std::thread::Builder::new()
+                        .name("horizon-unihex".into())
+                        .spawn(move || {
+                            let map = load_hex(&bg_root, bg_defaults.as_deref(), &bg_def);
+                            let _ = bg_cell.set(map);
+                        });
+                    Some(Provider::Unihex(Filter::of(p), p.clone(), cell))
+                }
                 "ttf" => Some(Provider::TrueType(
                     Filter::of(p),
                     Box::new(load_true_type(&self.root, self.fallback.as_deref(), p)?),
@@ -922,9 +943,9 @@ impl Font {
                         _ => {}
                     }
                 }
-                Provider::Unihex(filter, def, glyphs) if filter.passes(uniform, japanese) => {
-                    let glyphs = glyphs
-                        .get_or_insert_with(|| load_hex(&self.root, self.fallback.as_deref(), def));
+                Provider::Unihex(filter, def, cell) if filter.passes(uniform, japanese) => {
+                    let glyphs = cell
+                        .get_or_init(|| load_hex(&self.root, self.fallback.as_deref(), def));
                     if let Some(h) = glyphs.get(&u32::from(c)).copied()
                         && !(non_fishy && fishy_advance(hex_advance(&h)))
                     {
@@ -1081,9 +1102,9 @@ impl Font {
                         _ => {}
                     }
                 }
-                Provider::Unihex(filter, def, glyphs) if filter.passes(uniform, japanese) => {
-                    let glyphs = glyphs
-                        .get_or_insert_with(|| load_hex(&self.root, self.fallback.as_deref(), def));
+                Provider::Unihex(filter, def, cell) if filter.passes(uniform, japanese) => {
+                    let glyphs = cell
+                        .get_or_init(|| load_hex(&self.root, self.fallback.as_deref(), def));
                     if let Some(h) = glyphs.get(&u32::from(c)) {
                         return Some(hex_advance(h));
                     }

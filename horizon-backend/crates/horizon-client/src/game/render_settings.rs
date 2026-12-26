@@ -250,6 +250,7 @@ impl Game<'_> {
         self.forget_atlas_slots();
         self.clear_lod();
         self.pending_uploads.clear();
+        self.pending_upload_keys.clear();
         let context = self.worker_context();
         self.streaming.reload_resources(&mut self.world, context);
         self.native_shaders = native_shaders::NativeShaders::picking(&std::mem::take(
@@ -263,6 +264,7 @@ impl Game<'_> {
     pub(super) fn all_sections_changed(&mut self) {
         self.clear_lod();
         self.pending_uploads.clear();
+        self.pending_upload_keys.clear();
         if let Some(renderer) = self.renderer.as_mut() {
             renderer.clear_sections(self.world.layout());
         }

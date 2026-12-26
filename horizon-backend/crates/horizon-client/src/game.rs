@@ -2874,6 +2874,7 @@ struct Game<'a> {
     native_mod_screen: Option<String>,
     /// Meshed sections waiting for an upload budget (Horizon settings).
     pending_uploads: Vec<((i32, i32, i32), horizon_client::mesher::SectionMesh)>,
+    pending_upload_keys: std::collections::HashSet<(i32, i32, i32)>,
     upload_fresh_scratch: horizon_client::fast_hash::FxHashSet<(i32, i32, i32)>,
     pending_uploads_sort_key: Option<((i32, i32), i32)>,
     shadow_casters_scratch: Vec<(glam::DVec3, f32, f32)>,
@@ -7976,6 +7977,7 @@ impl Game<'_> {
         self.title = None;
         self.clear_lod();
         self.pending_uploads.clear();
+        self.pending_upload_keys.clear();
         if let Some(r) = self.renderer.as_mut() {
             r.clear_sections(self.world.layout());
         }
@@ -8038,6 +8040,7 @@ impl Game<'_> {
         self.screen = Screen::Playing;
         self.clear_lod();
         self.pending_uploads.clear();
+        self.pending_upload_keys.clear();
         if let Some(r) = self.renderer.as_mut() {
             r.clear_sections(self.world.layout());
         }
@@ -12634,6 +12637,7 @@ impl<'a> Game<'a> {
             async_particle_culler: RefCell::new(Default::default()),
             pack_shadow_casters: (false, false),
             pending_uploads: Vec::new(),
+            pending_upload_keys: std::collections::HashSet::default(),
             upload_fresh_scratch: Default::default(),
             pending_uploads_sort_key: None,
             shadow_casters_scratch: Vec::new(),

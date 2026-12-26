@@ -52,9 +52,13 @@ pub fn extrude(model: &Part, skin: &[u8], size: usize, depth: f32) -> Option<Par
 
 fn explode(part: &mut Part, skin: &[u8], size: usize, depth: f32, changed: &mut bool) {
     if OUTER_PARTS.contains(&part.name.as_str()) {
+        // Outer layer boxes in entity-models.json are already inflated (+0.5 hat, +0.25 body/limbs).
+        // Anchor the skirt base flush against the inner part and extrude to total thickness `depth`
+        // so 3D skin layers never float detached above the player's head or limbs.
+        let base_inflate = if part.name == "hat" { 0.5 } else { 0.25 };
         let mut polygons = Vec::with_capacity(part.polygons.len() * 8);
         for polygon in &part.polygons {
-            polygons.extend(extrude_polygon(polygon, skin, size, depth, changed));
+            polygons.extend(extrude_polygon(polygon, skin, size, depth, base_inflate, changed));
         }
         part.polygons = polygons;
     }
@@ -70,6 +74,7 @@ fn extrude_polygon(
     skin: &[u8],
     size: usize,
     depth: f32,
+    base_inflate: f32,
     changed: &mut bool,
 ) -> Vec<Polygon> {
     let (u0, u1, v0, v1) = polygon
@@ -122,7 +127,8 @@ fn extrude_polygon(
             let (ub, vb) = (ua + step, va + step);
             let (p00, p10) = (at(ua, va), at(ub, va));
             let (p11, p01) = (at(ub, vb), at(ua, vb));
-            let lift = n * depth;
+            let inset = n * base_inflate;
+            let lift = n * (depth - base_inflate).max(0.25);
             out.push(quad(
                 [p00 + lift, p10 + lift, p11 + lift, p01 + lift],
                 [(ua, va), (ub, va), (ub, vb), (ua, vb)],
@@ -134,8 +140,8 @@ fn extrude_polygon(
             let sides = [
                 ((i - 1, j), -du, [p00, p01]),
                 ((i + 1, j), du, [p10, p11]),
-                ((i, j - 1), -dv, [p01, p11]),
-                ((i, j + 1), dv, [p00, p10]),
+                ((i, j - 1), -dv, [p00, p10]),
+                ((i, j + 1), dv, [p01, p11]),
             ];
             for ((ni, nj), normal, [s0, s1]) in sides {
                 if opaque(ni, nj) {
@@ -144,7 +150,7 @@ fn extrude_polygon(
                 let normal = normal.normalize_or_zero().to_array();
                 let uv = (uc, vc);
                 out.push(quad(
-                    [s0, s1, s1 + lift, s0 + lift],
+                    [s0 - inset, s1 - inset, s1 + lift, s0 + lift],
                     [uv, uv, uv, uv],
                     normal,
                 ));
@@ -223,7 +229,12 @@ mod tests {
         assert_eq!(out.polygons.len(), 5);
         let top = out.polygons[0].vertices;
         for v in top {
-            assert!(v[2] > 1.4, "the slab is pushed out: {v:?}");
+            assert!((v[2] - 1.0).abs() < 1e-4, "the slab sits at +1.0 from inner head: {v:?}");
+        }
+        // Verify top (-dv) skirt is on y = -1.0 (p00..p10), not swapped with bottom (+dv).
+        let top_skirt = out.polygons.iter().find(|p| p.normal[1] < -0.5).expect("top skirt");
+        for v in top_skirt.vertices {
+            assert!((v[1] - (-1.0)).abs() < 1e-4, "top skirt must lie on va edge: {v:?}");
         }
     }
 

@@ -322,17 +322,31 @@ impl Game<'_> {
                 }
             }
             ActiveFieldKind::Chat => {
+                let m = horizon_client::screen_draw::Measure(&self.gui.atlas.font);
+                let c = horizon_client::chat::Commands {
+                    dispatcher: super::chat::chat_tree(&self.remote),
+                    registries: &self.ui.registries,
+                };
                 if let Some(screen) = self.ui.chat_screen.as_mut() {
-                    screen.input.value = buf.value;
-                    screen.input.cursor = buf.cursor;
-                    screen.input.highlight = buf.highlight;
+                    screen.edit_input(&m, &c, |input| {
+                        input.value = buf.value;
+                        input.cursor = buf.cursor;
+                        input.highlight = buf.highlight;
+                    });
                 }
             }
             ActiveFieldKind::CommandBlock => {
+                let m = horizon_client::screen_draw::Measure(&self.gui.atlas.font);
+                let c = horizon_client::chat::Commands {
+                    dispatcher: super::chat::chat_tree(&self.remote),
+                    registries: &self.ui.registries,
+                };
                 if let Some(screen) = self.command_block_screen.as_mut() {
-                    screen.command.input.value = buf.value;
-                    screen.command.input.cursor = buf.cursor;
-                    screen.command.input.highlight = buf.highlight;
+                    screen.command.edit_input(&m, &c, |input| {
+                        input.value = buf.value;
+                        input.cursor = buf.cursor;
+                        input.highlight = buf.highlight;
+                    });
                 }
             }
             ActiveFieldKind::Anvil => {

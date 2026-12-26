@@ -95,6 +95,33 @@ class TouchControlsOverlay(
 
     var onVirtualMouseStateChanged: ((Boolean) -> Unit)? = null
     var onHudHiddenStateChanged: ((Boolean) -> Unit)? = null
+    var onTouchWhileHardwareHidden: (() -> Unit)? = null
+
+    private fun buttonIsVirtualMouseHelper(btn: TouchButtonElement): Boolean =
+        btn.normalizedSlots().any { slot ->
+            (slot.type == ControlEventType.MOUSE && (slot.value.equals("mouse_left", true) || slot.value.equals("mouse_right", true))) ||
+                (slot.type == ControlEventType.KEYBOARD && (slot.value.equals("lshift", true) || slot.value.equals("rshift", true)))
+        }
+
+    private fun buttonIsMouseClick(btn: TouchButtonElement): Boolean =
+        btn.normalizedSlots().any { slot ->
+            slot.type == ControlEventType.MOUSE && (slot.value.equals("mouse_left", true) || slot.value.equals("mouse_right", true))
+        }
+
+    private fun isButtonVisibleNow(btn: TouchButtonElement, captured: Boolean): Boolean {
+        val isHudToggleBtn = buttonHasSpecial(btn, "toggle_hud_controls")
+        val isImeToggleBtn = buttonHasSpecial(btn, "toggle_ime")
+        if (hudControlsHidden && !isHudToggleBtn) return false
+        if (imeActive) {
+            val isEsc = btn.normalizedSlots().any { it.type == ControlEventType.KEYBOARD && it.value.equals("escape", true) }
+            return isImeToggleBtn || isEsc
+        }
+        if (btn.visibilityMode == ButtonVisibilityMode.IN_GAME && !captured) {
+            return virtualMouseEnabled && buttonIsVirtualMouseHelper(btn)
+        }
+        if (btn.visibilityMode == ButtonVisibilityMode.IN_MENU && captured) return false
+        return true
+    }
 
     private val buttonRect = RectF()
     private val strokeRect = RectF()
@@ -849,13 +876,7 @@ class TouchControlsOverlay(
                 val isMouseToggleBtn = buttonHasSpecial(btn, "toggle_mouse")
                 val isHudToggleBtn = buttonHasSpecial(btn, "toggle_hud_controls")
                 val isImeToggleBtn = buttonHasSpecial(btn, "toggle_ime")
-                if (hudControlsHidden && !isHudToggleBtn) {
-                    continue
-                }
-                if (btn.visibilityMode == ButtonVisibilityMode.IN_GAME && !captured) {
-                    continue
-                }
-                if (btn.visibilityMode == ButtonVisibilityMode.IN_MENU && captured) {
+                if (!isButtonVisibleNow(btn, captured)) {
                     continue
                 }
             computeButtonBounds(btn, buttonRect)
@@ -941,7 +962,7 @@ class TouchControlsOverlay(
     }
 
     private fun drawVirtualJoysticks(canvas: Canvas, captured: Boolean, globalOpacity: Float) {
-        if (hudControlsHidden) return
+        if (hudControlsHidden || imeActive) return
         for (joy in layout.joysticks) {
             if (!isJoystickVisible(joy, captured)) continue
             val radius = joystickRadiusPx(joy)
@@ -1211,13 +1232,7 @@ class TouchControlsOverlay(
     private fun findButtonAt(x: Float, y: Float): TouchButtonElement? {
         for (i in layout.buttons.indices.reversed()) {
             val btn = layout.buttons[i]
-            if (hudControlsHidden && !buttonHasSpecial(btn, "toggle_hud_controls")) {
-                continue
-            }
-            if (btn.visibilityMode == ButtonVisibilityMode.IN_GAME && !lastCapturedState) {
-                continue
-            }
-            if (btn.visibilityMode == ButtonVisibilityMode.IN_MENU && lastCapturedState) {
+            if (!isButtonVisibleNow(btn, lastCapturedState)) {
                 continue
             }
             computeButtonBounds(btn, buttonRect)
@@ -1268,7 +1283,8 @@ class TouchControlsOverlay(
                 }
 
                 if (hardwareControlsHidden) {
-                    return false
+                    setHardwareControlsHidden(false)
+                    onTouchWhileHardwareHidden?.invoke()
                 }
 
                 if (joystickPointerId == MotionEvent.INVALID_POINTER_ID) {
@@ -1287,7 +1303,9 @@ class TouchControlsOverlay(
                 if (hit != null) {
                     pointerOwnedButton[pointerId] = hit.id
                     onButtonTouchDown(hit, captured)
-                    if (hit.passThrough && captured) {
+                    val allowPassThrough = (hit.passThrough && (captured || virtualMouseEnabled)) ||
+                        (!captured && virtualMouseEnabled && buttonIsMouseClick(hit))
+                    if (allowPassThrough) {
                         pointerPassThroughCamera.add(pointerId)
                         pointerPassThroughDragActive.remove(pointerId)
                         if (activeCameraPointerId == MotionEvent.INVALID_POINTER_ID) {
@@ -1397,15 +1415,26 @@ class TouchControlsOverlay(
                                 invalidate()
                             }
                         }
-                        if (captured && pointerPassThroughCamera.contains(pid) && pid == activeCameraPointerId && (accDx != 0f || accDy != 0f)) {
-                            val passSlopPx = dpToPx(4f)
-                            val startX = pointerDownX[pid] ?: x
-                            val startY = pointerDownY[pid] ?: y
-                            if (pointerPassThroughDragActive.contains(pid) ||
-                                hypot((x - startX).toDouble(), (y - startY).toDouble()).toFloat() > passSlopPx
-                            ) {
-                                pointerPassThroughDragActive.add(pid)
-                                HorizonNativeBridge.sendCursorDelta(dx, dy)
+                        if (pointerPassThroughCamera.contains(pid) && (captured || virtualMouseEnabled) && (accDx != 0f || accDy != 0f)) {
+                            if (activeCameraPointerId == MotionEvent.INVALID_POINTER_ID) {
+                                activeCameraPointerId = pid
+                            }
+                            if (pid == activeCameraPointerId) {
+                                val passSlopPx = dpToPx(4f)
+                                val startX = pointerDownX[pid] ?: x
+                                val startY = pointerDownY[pid] ?: y
+                                if (pointerPassThroughDragActive.contains(pid) ||
+                                    hypot((x - startX).toDouble(), (y - startY).toDouble()).toFloat() > passSlopPx
+                                ) {
+                                    pointerPassThroughDragActive.add(pid)
+                                    if (captured) {
+                                        HorizonNativeBridge.sendCursorDelta(dx, dy)
+                                    } else if (virtualMouseEnabled) {
+                                        val mouseScale = (globalSettings.sensitivityPercent / 100f).coerceIn(0.15f, 3.0f)
+                                        val speedScale = (globalSettings.pointerSpeedPercent / 100f).coerceIn(0.3f, 2.5f)
+                                        moveVirtualCursorBy(accDx * mouseScale * speedScale, accDy * mouseScale * speedScale)
+                                    }
+                                }
                             }
                         }
                     } else if (pointerBackgroundCamera.contains(pid)) {
@@ -1424,6 +1453,9 @@ class TouchControlsOverlay(
                                 HorizonNativeBridge.sendCursorDelta(dx, dy)
                             }
                         } else if (virtualMouseEnabled) {
+                            if (activeCameraPointerId == MotionEvent.INVALID_POINTER_ID || !pointerBackgroundCamera.contains(activeCameraPointerId)) {
+                                activeCameraPointerId = pid
+                            }
                             if (pid == activeCameraPointerId && (accDx != 0f || accDy != 0f)) {
                                 val mouseScale = (globalSettings.sensitivityPercent / 100f).coerceIn(0.15f, 3.0f)
                                 val speedScale = (globalSettings.pointerSpeedPercent / 100f).coerceIn(0.3f, 2.5f); moveVirtualCursorBy(accDx * mouseScale * speedScale, accDy * mouseScale * speedScale)

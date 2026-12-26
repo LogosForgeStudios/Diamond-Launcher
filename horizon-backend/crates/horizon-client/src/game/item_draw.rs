@@ -430,7 +430,33 @@ impl Game<'_> {
 
     /// `GuiGraphics.renderItem(player, level, stack, x, y, 0)`.
     pub(super) fn draw_item_model(&self, batch: &mut HudBatch, stack: &ItemStack, x: f32, y: f32) {
-        let cacheable = stack.data().is_none()
+        let visual_data_free = match stack.data() {
+            None => true,
+            Some(d) => {
+                d.potion.is_none()
+                    && d.potion_extra.is_empty()
+                    && d.trim.is_none()
+                    && d.charged.is_empty()
+                    && d.map_id.is_none()
+                    && d.banner_patterns.is_empty()
+                    && d.base_color.is_none()
+                    && !d.ominous_banner
+                    && d.dyed_color.is_none()
+                    && d.firework_explosion.is_none()
+                    && d.pot_decorations.is_none()
+                    && d.bundle_contents.is_empty()
+                    && !d.other.iter().any(|(k, _)| {
+                        matches!(
+                            k.as_str(),
+                            "minecraft:custom_model_data"
+                                | "minecraft:item_model"
+                                | "minecraft:profile"
+                                | "minecraft:lodestone_tracker"
+                        )
+                    })
+            }
+        };
+        let cacheable = visual_data_free
             && self.pack.item_renderer.cit.is_none()
             && !self.has_foil(stack)
             && !matches!(

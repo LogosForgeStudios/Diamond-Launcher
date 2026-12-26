@@ -13,10 +13,11 @@ import java.util.UUID
 object TouchControlsManager {
     const val DEFAULT_LAYOUT_NAME = "Default Control"
     const val DEFAULT_JOYSTICK_LAYOUT_NAME = "Default Joystick"
+    const val DEFAULT_BEDROCK_LAYOUT_NAME = "Bedrock Classic"
     const val DEFAULT_AUTHOR = "Logosforge Studios"
     const val AI_DOC_FILENAME = "CONTROL_SETTINGS_AI_GUIDE.md"
     private const val PREFS_NAME = "diamond_touch_controls_prefs"
-    private const val CURRENT_SCHEMA_VERSION = 6
+    private const val CURRENT_SCHEMA_VERSION = 7
 
     fun touchControlsDir(context: Context): File =
         File(HorizonEngine.baseDir(context), "Touch_Controls").apply { mkdirs() }
@@ -102,8 +103,20 @@ object TouchControlsManager {
             }
         }
         val joystickFile = File(dir, "$DEFAULT_JOYSTICK_LAYOUT_NAME.json")
-        if (!joystickFile.isFile || joystickFile.length() < 64L) {
+        val joystickText = runCatching { if (joystickFile.isFile) joystickFile.readText() else "" }.getOrDefault("")
+        val joystickNeedsRefresh = !joystickFile.isFile ||
+            joystickFile.length() < 64L ||
+            (!joystickText.contains("\"userModified\": true") && !joystickText.contains("\"schemaVersion\": $CURRENT_SCHEMA_VERSION"))
+        if (joystickNeedsRefresh) {
             saveLayoutToFile(joystickFile, buildDefaultJoystickLayout())
+        }
+        val bedrockFile = File(dir, "$DEFAULT_BEDROCK_LAYOUT_NAME.json")
+        val bedrockText = runCatching { if (bedrockFile.isFile) bedrockFile.readText() else "" }.getOrDefault("")
+        val bedrockNeedsRefresh = !bedrockFile.isFile ||
+            bedrockFile.length() < 64L ||
+            (!bedrockText.contains("\"userModified\": true") && !bedrockText.contains("\"schemaVersion\": $CURRENT_SCHEMA_VERSION"))
+        if (bedrockNeedsRefresh) {
+            saveLayoutToFile(bedrockFile, buildDefaultBedrockClassicLayout())
         }
         val docFile = File(dir, AI_DOC_FILENAME)
         if (!docFile.isFile || docFile.length() < 128L) {
@@ -201,8 +214,14 @@ object TouchControlsManager {
         val hasDefault = parsed.any { it.name.equals(DEFAULT_LAYOUT_NAME, ignoreCase = true) }
         val all = if (hasDefault) parsed else listOf(buildDefaultLayout()) + parsed
         return all.sortedWith(
-            compareBy<TouchControlLayout> { !it.name.equals(DEFAULT_LAYOUT_NAME, ignoreCase = true) }
-                .thenBy { it.name.lowercase() },
+            compareBy<TouchControlLayout> {
+                when {
+                    it.name.equals(DEFAULT_LAYOUT_NAME, ignoreCase = true) -> 0
+                    it.name.equals(DEFAULT_BEDROCK_LAYOUT_NAME, ignoreCase = true) -> 1
+                    it.name.equals(DEFAULT_JOYSTICK_LAYOUT_NAME, ignoreCase = true) -> 2
+                    else -> 3
+                }
+            }.thenBy { it.name.lowercase() },
         )
     }
 
@@ -314,6 +333,201 @@ object TouchControlsManager {
             isDefault = false,
             buttons = keptButtons,
             joysticks = listOf(joystick),
+        )
+    }
+
+    fun buildDefaultBedrockClassicLayout(): TouchControlLayout {
+        fun keySlot(key: String, label: String = key.uppercase()) = listOf(
+            ControlEventSlot(ControlEventType.KEYBOARD, key.lowercase(), label),
+            ControlEventSlot(),
+            ControlEventSlot(),
+            ControlEventSlot(),
+        )
+        fun mouseSlot(mouseVal: String, label: String) = listOf(
+            ControlEventSlot(ControlEventType.MOUSE, mouseVal, label),
+            ControlEventSlot(),
+            ControlEventSlot(),
+            ControlEventSlot(),
+        )
+        val dLeftX = 0.055f
+        val dMidX = 0.125f
+        val dRightX = 0.195f
+        val dTopY = 0.56f
+        val dMidY = 0.70f
+        val dBotY = 0.84f
+        val buttons = listOf(
+            TouchButtonElement(
+                id = UUID.randomUUID().toString(),
+                text = "W",
+                normX = dMidX,
+                normY = dTopY,
+                widthDp = 56f,
+                heightDp = 56f,
+                slots = keySlot("w", "W"),
+                swipe = true,
+                visibilityMode = ButtonVisibilityMode.IN_GAME,
+                bgColorHex = "#0A0A0A",
+                strokeColorHex = "#D4D4D4",
+            ),
+            TouchButtonElement(
+                id = UUID.randomUUID().toString(),
+                text = "A",
+                normX = dLeftX,
+                normY = dMidY,
+                widthDp = 56f,
+                heightDp = 56f,
+                slots = keySlot("a", "A"),
+                swipe = true,
+                visibilityMode = ButtonVisibilityMode.IN_GAME,
+                bgColorHex = "#0A0A0A",
+                strokeColorHex = "#D4D4D4",
+            ),
+            TouchButtonElement(
+                id = UUID.randomUUID().toString(),
+                text = "SNEAK",
+                normX = dMidX,
+                normY = dMidY,
+                widthDp = 56f,
+                heightDp = 56f,
+                slots = keySlot("lshift", "SNEAK"),
+                toggleable = true,
+                swipe = false,
+                visibilityMode = ButtonVisibilityMode.IN_GAME,
+                bgColorHex = "#101010",
+                strokeColorHex = "#E5E5E5",
+            ),
+            TouchButtonElement(
+                id = UUID.randomUUID().toString(),
+                text = "D",
+                normX = dRightX,
+                normY = dMidY,
+                widthDp = 56f,
+                heightDp = 56f,
+                slots = keySlot("d", "D"),
+                swipe = true,
+                visibilityMode = ButtonVisibilityMode.IN_GAME,
+                bgColorHex = "#0A0A0A",
+                strokeColorHex = "#D4D4D4",
+            ),
+            TouchButtonElement(
+                id = UUID.randomUUID().toString(),
+                text = "S",
+                normX = dMidX,
+                normY = dBotY,
+                widthDp = 56f,
+                heightDp = 56f,
+                slots = keySlot("s", "S"),
+                swipe = true,
+                visibilityMode = ButtonVisibilityMode.IN_GAME,
+                bgColorHex = "#0A0A0A",
+                strokeColorHex = "#D4D4D4",
+            ),
+            TouchButtonElement(
+                id = UUID.randomUUID().toString(),
+                text = "JUMP",
+                normX = 0.885f,
+                normY = 0.72f,
+                widthDp = 66f,
+                heightDp = 66f,
+                slots = keySlot("space", "SPACE"),
+                passThrough = true,
+                visibilityMode = ButtonVisibilityMode.IN_GAME,
+                shapePreset = ButtonShapePreset.PILL,
+                cornerTopLeftPercent = 50,
+                cornerTopRightPercent = 50,
+                cornerBottomRightPercent = 50,
+                cornerBottomLeftPercent = 50,
+                bgColorHex = "#0E0E0E",
+                strokeColorHex = "#FFFFFF",
+            ),
+            TouchButtonElement(
+                id = UUID.randomUUID().toString(),
+                text = "PRI",
+                normX = 0.775f,
+                normY = 0.62f,
+                widthDp = 52f,
+                heightDp = 52f,
+                slots = mouseSlot("mouse_left", "LMB (PRI)"),
+                passThrough = true,
+                visibilityMode = ButtonVisibilityMode.IN_GAME,
+                bgColorHex = "#0A0A0A",
+                strokeColorHex = "#FFFFFF",
+            ),
+            TouchButtonElement(
+                id = UUID.randomUUID().toString(),
+                text = "SEC",
+                normX = 0.775f,
+                normY = 0.77f,
+                widthDp = 52f,
+                heightDp = 52f,
+                slots = mouseSlot("mouse_right", "RMB (SEC)"),
+                passThrough = true,
+                visibilityMode = ButtonVisibilityMode.IN_GAME,
+                bgColorHex = "#0A0A0A",
+                strokeColorHex = "#D4D4D4",
+            ),
+            TouchButtonElement(
+                id = UUID.randomUUID().toString(),
+                text = "INV",
+                normX = 0.885f,
+                normY = 0.88f,
+                widthDp = 50f,
+                heightDp = 42f,
+                slots = keySlot("e", "INV"),
+                visibilityMode = ButtonVisibilityMode.IN_GAME,
+                bgColorHex = "#0C0C0C",
+                strokeColorHex = "#FFFFFF",
+            ),
+            TouchButtonElement(
+                id = UUID.randomUUID().toString(),
+                text = "T",
+                normX = 0.42f,
+                normY = 0.055f,
+                widthDp = 44f,
+                heightDp = 38f,
+                slots = keySlot("t", "CHAT"),
+                visibilityMode = ButtonVisibilityMode.IN_GAME,
+                bgColorHex = "#080808",
+                strokeColorHex = "#D4D4D4",
+            ),
+            TouchButtonElement(
+                id = UUID.randomUUID().toString(),
+                text = "ESC",
+                normX = 0.50f,
+                normY = 0.055f,
+                widthDp = 46f,
+                heightDp = 38f,
+                slots = keySlot("escape", "ESC"),
+                visibilityMode = ButtonVisibilityMode.ALWAYS,
+                bgColorHex = "#080808",
+                strokeColorHex = "#D4D4D4",
+            ),
+            TouchButtonElement(
+                id = UUID.randomUUID().toString(),
+                text = "MOUSE",
+                normX = 0.58f,
+                normY = 0.055f,
+                widthDp = 52f,
+                heightDp = 38f,
+                slots = listOf(
+                    ControlEventSlot(ControlEventType.SPECIAL, "toggle_mouse", "MOUSE"),
+                    ControlEventSlot(),
+                    ControlEventSlot(),
+                    ControlEventSlot(),
+                ),
+                visibilityMode = ButtonVisibilityMode.ALWAYS,
+                bgColorHex = "#080808",
+                strokeColorHex = "#D4D4D4",
+            ),
+            buildDefaultHudButton().copy(normX = 0.66f, normY = 0.055f, visibilityMode = ButtonVisibilityMode.ALWAYS),
+            buildDefaultImeButton().copy(normX = 0.74f, normY = 0.055f, visibilityMode = ButtonVisibilityMode.ALWAYS),
+        )
+        return TouchControlLayout(
+            name = DEFAULT_BEDROCK_LAYOUT_NAME,
+            author = DEFAULT_AUTHOR,
+            version = CURRENT_SCHEMA_VERSION,
+            isDefault = false,
+            buttons = buttons,
         )
     }
 
@@ -552,12 +766,21 @@ object TouchControlsManager {
                 strokeColorHex = "#FFFFFF",
             ),
         )
+        val alwaysVisibleTexts = setOf("ESC", "MOUSE", "HUD", "IME")
+        val scopedButtons = buttons.map { btn ->
+            val mode = if (btn.text in alwaysVisibleTexts) {
+                ButtonVisibilityMode.ALWAYS
+            } else {
+                ButtonVisibilityMode.IN_GAME
+            }
+            btn.copy(visibilityMode = mode)
+        }
         return TouchControlLayout(
             name = DEFAULT_LAYOUT_NAME,
             author = DEFAULT_AUTHOR,
             version = CURRENT_SCHEMA_VERSION,
             isDefault = true,
-            buttons = buttons,
+            buttons = scopedButtons,
         )
     }
 

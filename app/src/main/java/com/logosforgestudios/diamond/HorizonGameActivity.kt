@@ -336,7 +336,7 @@ class HorizonGameActivity : NativeActivity() {
             if (imeVisible) {
                 imeWasVisibleSinceRequest = true
                 updateTouchPopupForIme(true, insets)
-            } else if (manualImeOpen || lastImeWanted || imeWasVisibleSinceRequest) {
+            } else if (imeWasVisibleSinceRequest) {
                 imeDismissCooldownUntilMs = SystemClock.uptimeMillis() + 500L
                 imeWasVisibleSinceRequest = false
                 manualImeOpen = false
@@ -2279,7 +2279,8 @@ class HorizonGameActivity : NativeActivity() {
         val insets = providedInsets ?: ViewCompat.getRootWindowInsets(decor)
         val imeBottom = insets?.getInsets(WindowInsetsCompat.Type.ime())?.bottom ?: 0
         val imeActuallyVisible = imeActive && imeBottom > 0
-        val targetH = if (imeActuallyVisible) (fullH - imeBottom).coerceAtLeast(1) else fullH
+        val minOverlayH = (80f * resources.displayMetrics.density).toInt().coerceAtLeast(1)
+        val targetH = if (imeActuallyVisible && imeBottom < fullH - minOverlayH) (fullH - imeBottom) else fullH
         runCatching {
             popup.isClippingEnabled = imeActuallyVisible
             popup.update(0, 0, fullW, targetH)
@@ -2355,7 +2356,7 @@ class HorizonGameActivity : NativeActivity() {
         if (!activityResumed || isFinishing || isDestroyed) return
         val decor = window?.decorView ?: return
         if (decor.windowToken == null) {
-            if (retryCount < 5) {
+            if (retryCount < 20) {
                 decor.postDelayed({ ensureTouchControlsPopup(retryCount + 1) }, 50L)
             }
             return
@@ -2406,9 +2407,16 @@ class HorizonGameActivity : NativeActivity() {
             )
         }
         overlay.onHudHiddenStateChanged = { savedHudControlsHidden = it }
-        if (savedHudControlsHidden) {
+        overlay.onTouchWhileHardwareHidden = {
+            setTouchControlsFadedByHardware(false)
+        }
+        val hasHudToggle = activeLayout.buttons.any { btn ->
+            btn.normalizedSlots().any { it.value.equals("toggle_hud_controls", ignoreCase = true) }
+        }
+        if (savedHudControlsHidden && hasHudToggle) {
             overlay.setHudInvisibleActive(true)
         } else {
+            savedHudControlsHidden = false
             overlay.resetHudControlsVisibility()
         }
         if (savedVirtualMouseEnabled) {
@@ -2642,7 +2650,9 @@ class HorizonGameActivity : NativeActivity() {
                             else -> InputToastIcon.MOUSE
                         }
                         topRightToastView?.showToast(ev.title, ev.subtitle, icon)
-                        setTouchControlsFadedByHardware(true)
+                        if (GamepadConfigStore.loadSettings(this).autoHideTouchControls) {
+                            setTouchControlsFadedByHardware(true)
+                        }
                     }
                     is HardwareConnectionEvent.GamepadConnected -> {
                         topRightToastView?.showToast(
@@ -2739,7 +2749,9 @@ class HorizonGameActivity : NativeActivity() {
                 st.keyboardMouseDeviceSubtitle(),
                 icon,
             )
-            setTouchControlsFadedByHardware(true)
+            if (GamepadConfigStore.loadSettings(this).autoHideTouchControls) {
+                setTouchControlsFadedByHardware(true)
+            }
         } else if (st.hasGamepad) {
             initialHardwareToastShown = true
             val gp = st.primaryGamepad
@@ -2757,11 +2769,12 @@ class HorizonGameActivity : NativeActivity() {
     }
 
     private fun setTouchControlsFadedByHardware(fadeOut: Boolean) {
-        touchControlsFadedByHardware = fadeOut
+        val effectiveFade = fadeOut && cachedGamepadSettings.autoHideTouchControls
+        touchControlsFadedByHardware = effectiveFade
         val ov = touchOverlay ?: return
         ov.visibility = View.VISIBLE
         ov.alpha = 1f
-        ov.setHardwareControlsHidden(fadeOut)
+        ov.setHardwareControlsHidden(effectiveFade)
     }
 
     private fun syncPointerCaptureAndControllerHud(capturedNow: Boolean) {
@@ -2784,7 +2797,9 @@ class HorizonGameActivity : NativeActivity() {
     }
 
     private fun handleCapturedPointerEvent(event: MotionEvent): Boolean {
-        setTouchControlsFadedByHardware(true)
+        if (cachedGamepadSettings.autoHideTouchControls) {
+            setTouchControlsFadedByHardware(true)
+        }
         when (event.actionMasked) {
             MotionEvent.ACTION_MOVE -> {
                 val dx = event.x

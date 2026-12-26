@@ -356,7 +356,7 @@ impl Game<'_> {
                     outer_layer_padding: if m.extra.head.is_some() {
                         1.5 / 16.0
                     } else if m.skin_3d.is_some() {
-                        1.25 / 16.0
+                        1.0 / 16.0
                     } else {
                         0.5 / 16.0
                     },

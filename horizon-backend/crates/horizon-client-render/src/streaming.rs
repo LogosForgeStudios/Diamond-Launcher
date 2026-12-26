@@ -1200,12 +1200,25 @@ impl Streaming {
         world.chunks.insert(key, Arc::new(chunk));
         self.lit.insert(key);
         self.generated_total += 1;
-        let mask = SectionMask::below(world.layout().sections());
-        for dz in -1..=1 {
-            for dx in -1..=1 {
+        let sections = world.layout().sections();
+        let mut non_empty = SectionMask::EMPTY;
+        if let Some(inserted) = world.chunks.get(&key) {
+            for s in 0..sections {
+                if inserted.sections.get(s).is_some_and(|sec| sec.blocks.uniform() != Some(0)) {
+                    non_empty.insert(s);
+                }
+            }
+        } else {
+            non_empty = SectionMask::below(sections);
+        }
+        // Only dirty non-empty sections on the new column and its 4 orthogonal neighbors
+        // (skipping completely empty air sections and diagonal corners that share no block face).
+        if !non_empty.is_empty() {
+            world.dirty_sections.insert_column_mask(key, non_empty);
+            for (dx, dz) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
                 let n = (key.0 + dx, key.1 + dz);
-                if n == key || world.chunks.contains_key(&n) {
-                    world.dirty_sections.insert_column_mask(n, mask);
+                if world.chunks.contains_key(&n) {
+                    world.dirty_sections.insert_column_mask(n, non_empty);
                 }
             }
         }
@@ -2100,7 +2113,7 @@ impl Streaming {
         candidates[..near_end].sort_unstable_by_key(|c| c.0);
         let room = (self.workers * 32).saturating_sub(self.meshing.len() + self.upload_backlog);
         let bg_cap = if cfg!(target_os = "android") {
-            (self.workers * 2).max(4)
+            (self.workers * 8).max(16)
         } else {
             usize::MAX
         };
