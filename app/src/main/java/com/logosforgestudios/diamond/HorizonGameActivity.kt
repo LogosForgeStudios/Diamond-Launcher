@@ -2143,9 +2143,9 @@ class HorizonGameActivity : NativeActivity() {
             if (folderPath.isNotEmpty()) {
                 val targetDir = java.io.File(folderPath)
                 runCatching { targetDir.mkdirs() }
-                val opened = runCatching {
-                    val docUri = com.logosforgestudios.diamond.storage.DiamondStorageProvider
-                        .buildDocumentUriForFile(this, targetDir)
+                val docUri = com.logosforgestudios.diamond.storage.DiamondStorageProvider
+                    .buildDocumentUriForFile(this, targetDir)
+                var opened = runCatching {
                     val viewDirIntent = Intent(Intent.ACTION_VIEW).apply {
                         setDataAndType(docUri, android.provider.DocumentsContract.Document.MIME_TYPE_DIR)
                         addFlags(
@@ -2156,6 +2156,37 @@ class HorizonGameActivity : NativeActivity() {
                     }
                     startActivity(viewDirIntent)
                 }.isSuccess
+                if (!opened) {
+                    opened = runCatching {
+                        val treeIntent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+                            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                                putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI, docUri)
+                            }
+                            addFlags(
+                                Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                                    Intent.FLAG_ACTIVITY_NEW_TASK,
+                            )
+                        }
+                        startActivity(treeIntent)
+                    }.isSuccess
+                }
+                if (!opened) {
+                    opened = runCatching {
+                        val rootUri = android.provider.DocumentsContract.buildRootUri(
+                            "${packageName}.documents",
+                            com.logosforgestudios.diamond.storage.DiamondStorageProvider.ROOT_ID,
+                        )
+                        val rootIntent = Intent(Intent.ACTION_VIEW, rootUri).apply {
+                            addFlags(
+                                Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                                    Intent.FLAG_ACTIVITY_NEW_TASK,
+                            )
+                        }
+                        startActivity(rootIntent)
+                    }.isSuccess
+                }
                 if (!opened) {
                     runOnUiThread {
                         android.widget.Toast.makeText(
@@ -2330,15 +2361,21 @@ class HorizonGameActivity : NativeActivity() {
         imeBridgeView?.resetComposingState()
         touchOverlay?.setImeActive(true)
         val bridge = imeBridgeView ?: return
+        bridge.visibility = View.VISIBLE
+        bridge.isFocusable = true
+        bridge.isFocusableInTouchMode = true
         val decorGroup = (findViewById<ViewGroup>(android.R.id.content) ?: window?.decorView as? ViewGroup)
         if (decorGroup != null && bridge.parent !== decorGroup) {
             (bridge.parent as? ViewGroup)?.removeView(bridge)
             decorGroup.addView(bridge, FrameLayout.LayoutParams(1, 1, Gravity.TOP or Gravity.START))
         }
+        bridge.requestFocus()
         bridge.post {
             bridge.isFocusable = true
             bridge.isFocusableInTouchMode = true
-            bridge.requestFocus()
+            if (!bridge.hasFocus()) {
+                bridge.requestFocus()
+            }
             val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
             imm?.restartInput(bridge)
             runCatching {

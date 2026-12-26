@@ -1803,6 +1803,13 @@ class HorizonEngine(context: Context) {
         existingGraphics["particleCulling"] = settings.particleCulling
         existingGraphics["leafCulling"] = if (settings.leafCulling == "aggressive") "solid_aggressive" else settings.leafCulling
         existingGraphics["opaqueIce"] = settings.opaqueIce.toString()
+        existingGraphics["blockEntityCacheShulkerBoxes"] = existingGraphics["blockEntityCacheShulkerBoxes"] ?: "true"
+        existingGraphics["blockEntityCacheSigns"] = existingGraphics["blockEntityCacheSigns"] ?: "true"
+        existingGraphics["blockEntityCacheDecoratedPots"] = existingGraphics["blockEntityCacheDecoratedPots"] ?: "true"
+        existingGraphics["blockEntityCacheBells"] = existingGraphics["blockEntityCacheBells"] ?: "true"
+        existingGraphics["blockEntityCacheChests"] = existingGraphics["blockEntityCacheChests"] ?: "true"
+        existingGraphics["blockEntityCacheBanners"] = existingGraphics["blockEntityCacheBanners"] ?: "true"
+        existingGraphics["blockEntityCacheCopperGolemStatues"] = existingGraphics["blockEntityCacheCopperGolemStatues"] ?: "true"
         existingGraphics["chunkUpdates"] = settings.chunkUpdates.coerceIn(1, 8).toString()
         existingGraphics["uploadBudgetKiB"] = settings.uploadBudgetKiB.coerceIn(128, 2048).toString()
         existingGraphics["textureBudgetMiB"] = settings.textureBudgetMiB.coerceIn(64, 1024).toString()
@@ -1820,7 +1827,7 @@ class HorizonEngine(context: Context) {
         }
         existingGraphics["overlay"] = existingGraphics["overlay"] ?: "off"
         existingGraphics["resolutionScale"] = settings.resolutionScale.coerceIn(25, 200).toString()
-        existingGraphics["dynamicResolution"] = "false"
+        existingGraphics["dynamicResolution"] = existingGraphics["dynamicResolution"] ?: "false"
         existingGraphics["targetFps"] = settings.targetFps.toString()
         existingGraphics["fxaa"] = settings.fxaa.toString()
         existingGraphics["taa"] = existingGraphics["taa"] ?: "false"
@@ -2103,6 +2110,9 @@ class HorizonEngine(context: Context) {
 
     fun listPacks(kind: PackKind): List<ManagedPackItem> {
         val dir = File(gameHomeDir, kind.folderName).apply { mkdirs() }
+        if (kind == PackKind.MOD) {
+            migrateLegacyModsFolder()
+        }
         val files = dir.listFiles()?.toList().orEmpty()
         val fingerprint = computeDirectoryFingerprint(kind, dir, files)
         val cached = packsCache[kind]
@@ -2110,7 +2120,6 @@ class HorizonEngine(context: Context) {
             return cached
         }
         if (kind == PackKind.MOD) {
-            migrateLegacyModsFolder()
             syncHorizonModsTxt()
         }
         val activeFiles = dir.listFiles()?.toList().orEmpty()

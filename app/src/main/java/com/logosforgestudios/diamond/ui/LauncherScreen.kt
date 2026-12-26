@@ -4469,7 +4469,7 @@ private fun ManagerTabContent(
         mutableStateOf<List<com.logosforgestudios.diamond.engine.DmodDynamicPageEntry>>(emptyList())
     }
     LaunchedEffect(selectedVersion.versionName, activeInstance.id, mods.size) {
-        val modsDir = java.io.File(HorizonEngine.instanceDir(managerContext, selectedVersion.versionName), "mods")
+        val modsDir = java.io.File(HorizonEngine.instanceDir(managerContext, selectedVersion.versionName), PackKind.MOD.folderName)
         dynamicModPages = withContext(Dispatchers.IO) {
             DmodSettingsEngine.listDynamicSettingsPages(modsDir)
         }
