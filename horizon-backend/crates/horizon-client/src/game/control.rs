@@ -243,11 +243,28 @@ impl Game<'_> {
         if self.control.is_some() || self.repro.recording_active() {
             self.watch_events();
         }
-        if self.screen == Screen::Options
-            && self.ui.options.page() == horizon_client::options_ui::Page::Agent
-        {
-            self.ui.options.agent_status = self.agent_status_lines();
-            self.ui.options.agent_recording = self.repro.recording_active();
+        if self.screen == Screen::Options {
+            match self.ui.options.page() {
+                horizon_client::options_ui::Page::Agent => {
+                    self.ui.options.agent_status = self.agent_status_lines();
+                    self.ui.options.agent_recording = self.repro.recording_active();
+                }
+                horizon_client::options_ui::Page::Studio => {
+                    if let Some(status) = self.remote.as_ref().and_then(|r| r.session.recorder_status())
+                        && status.active
+                    {
+                        let secs = status.elapsed.as_secs();
+                        let kb = status.bytes_written.div_ceil(1024);
+                        self.ui.options.studio.recording_active = true;
+                        self.ui.options.studio.recording_status =
+                            Some(format!("REC {:02}:{:02} • {} KB", secs / 60, secs % 60, kb));
+                    } else if self.ui.options.studio.recording_active {
+                        self.ui.options.studio.recording_active = false;
+                        self.ui.options.studio.recording_status = None;
+                    }
+                }
+                _ => {}
+            }
         }
     }
 

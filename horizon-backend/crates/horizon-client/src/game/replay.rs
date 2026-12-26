@@ -9,10 +9,7 @@ use horizon_client::{
     text::Text,
 };
 use serde_json::{Value, json};
-use std::{
-    path::{Path, PathBuf},
-    time::{Duration, SystemTime, UNIX_EPOCH},
-};
+use std::{path::PathBuf, time::Duration};
 
 /// The packet replay a `Game` plays, if any, and its playback clock.
 #[derive(Default)]
@@ -522,14 +519,13 @@ impl Game<'_> {
                 Some("seek") => {
                     let ms_str = words.get(3).ok_or("missing seek timestamp")?;
                     let ms: u32 = ms_str.parse().map_err(|_| "invalid timestamp")?;
-                    let pos = if let Some(r) = self.replay.driver.as_mut() {
-                        r.seek(ms).map_err(|e| format!("{e}"))?;
-                        Some(r.position_ms())
-                    } else {
-                        None
-                    };
-                    if let Some(pos) = pos {
-                        self.reset_studio_playback_ticks();
+                    if self.replay.driver.is_some() {
+                        self.seek_studio_replay(ms).map_err(|e| format!("{e}"))?;
+                        let pos = self
+                            .replay
+                            .driver
+                            .as_ref()
+                            .map_or(ms, ReplayDriver::position_ms);
                         Ok(Some(json!({ "ok": true, "position_ms": pos })))
                     } else {
                         Ok(Some(json!({ "error": "no active replay" })))
@@ -562,6 +558,31 @@ impl Game<'_> {
         }
     }
 
+    /// Resolved `<game_dir>/recordings` directory used by both recording and the Studio browser.
+    pub(super) fn active_recordings_dir(&self) -> PathBuf {
+        self.active_game_dir().join("recordings")
+    }
+
+    /// Resolve a replay path or bare recording name against `<game_dir>/recordings`.
+    fn resolve_studio_replay_path(&self, raw: &str) -> PathBuf {
+        let candidate = PathBuf::from(raw);
+        if candidate.is_file() {
+            return candidate;
+        }
+        let dir = self.active_recordings_dir();
+        let in_dir = dir.join(raw);
+        if in_dir.is_file() {
+            return in_dir;
+        }
+        if candidate.extension().is_none() {
+            let with_ext = dir.join(format!("{raw}.mcpr"));
+            if with_ext.is_file() {
+                return with_ext;
+            }
+        }
+        candidate
+    }
+
     pub(super) fn start_studio_recording(&mut self, name: Option<&str>) -> Result<Value> {
         let Some(r) = self.remote.as_ref() else {
             return Ok(json!({ "ok": false, "error": "no active world session" }));
@@ -569,16 +590,12 @@ impl Game<'_> {
         if r.session.is_recording() {
             return Ok(json!({ "ok": false, "error": "recording already active" }));
         }
-        let _ = std::fs::create_dir_all("recordings");
-        let ts = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs();
-        let filename = match name {
-            Some(n) if !n.is_empty() => format!("{}_{}.mcpr", n, ts),
-            _ => format!("recording_{}.mcpr", ts),
-        };
-        let path = PathBuf::from("recordings").join(filename);
+        let dir = self.active_recordings_dir();
+        if let Err(e) = std::fs::create_dir_all(&dir) {
+            return Ok(json!({ "ok": false, "error": format!("could not create recordings folder: {e}") }));
+        }
+        let filename = horizon_client::studio::generate_recording_filename(name);
+        let path = dir.join(filename);
         let server_address = if r.session.address.is_empty() {
             "local".to_owned()
         } else {
@@ -644,12 +661,13 @@ impl Game<'_> {
             self.join_world_rest()?;
         }
 
+        let resolved_path = self.resolve_studio_replay_path(path);
         // Validate and index the archive before replacing the title menu or active world. A
         // temp-file, metadata, or protocol error must leave the current screen usable.
-        let driver = match ReplayDriver::open(Path::new(path)) {
+        let driver = match ReplayDriver::open(&resolved_path) {
             Ok(driver) => driver,
             Err(error) => {
-                log::error!("Failed to open studio replay '{path}': {error}");
+                log::error!("Failed to open studio replay '{}': {error}", resolved_path.display());
                 return Ok(json!({ "ok": false, "error": error.to_string() }));
             }
         };
@@ -672,6 +690,7 @@ impl Game<'_> {
         self.replay.driver = Some(driver);
         self.camera_type = super::perspective::CameraType::FirstPerson;
         self.title = None;
+        self.pause_menu = false;
         self.screen = Screen::Playing;
         self.capture(false);
         self.dragging = false;
@@ -752,11 +771,16 @@ impl Game<'_> {
         };
 
         // 1. C::Login packet baseline
+        let dim_name = if r.level.is_empty() {
+            "minecraft:overworld".to_owned()
+        } else {
+            r.level.clone()
+        };
         let login = horizon_protocol::packets::play::Clientbound::Login(
             horizon_protocol::packets::play::Login {
                 player_id: r.entity_id,
                 hardcore: self.level.hardcore,
-                levels: vec!["minecraft:overworld".into()],
+                levels: vec![dim_name.clone()],
                 max_players: 20,
                 chunk_radius: self.settings.render_distance,
                 simulation_distance: self.settings.simulation_distance,
@@ -765,9 +789,9 @@ impl Game<'_> {
                 limited_crafting: false,
                 spawn: horizon_protocol::packets::play::SpawnInfo {
                     dimension_type: 0,
-                    dimension: "minecraft:overworld".into(),
-                    seed: 0,
-                    game_type: 0,
+                    dimension: dim_name,
+                    seed: r.hashed_seed,
+                    game_type: self.mode_id(),
                     previous_game_type: None,
                     debug: false,
                     flat: false,

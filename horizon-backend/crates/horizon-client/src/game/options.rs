@@ -134,7 +134,7 @@ impl Game<'_> {
     pub(super) fn shader_packs_dir() -> std::path::PathBuf {
         Self::game_dir().join(horizon_client::shader_pack_list::DIR)
     }
-    fn active_game_dir(&self) -> std::path::PathBuf {
+    pub(super) fn active_game_dir(&self) -> std::path::PathBuf {
         Self::game_dir_in(self.options.game_dir.as_deref())
     }
     fn active_options_path(&self) -> std::path::PathBuf {
@@ -165,7 +165,16 @@ impl Game<'_> {
         let mods_live = self.mods_live_now();
         // From the title after leaving a server, the row is back before the next world ticks.
         self.hold_fullbright();
+        let recordings_dir = self.active_recordings_dir();
+        let rec_status = self.remote.as_ref().and_then(|r| r.session.recorder_status());
         let ui = &mut self.ui.options;
+        ui.studio.set_record_dir(recordings_dir);
+        ui.studio.recording_active = rec_status.as_ref().is_some_and(|s| s.active);
+        ui.studio.recording_status = rec_status.filter(|s| s.active).map(|s| {
+            let secs = s.elapsed.as_secs();
+            let kb = s.bytes_written.div_ceil(1024);
+            format!("REC {:02}:{:02} • {} KB", secs / 60, secs % 60, kb)
+        });
         ui.open_at(!from_title && self.title.is_none(), page);
         ui.mods_live = mods_live;
         ui.minecart_improvements = minecart_improvements;
@@ -553,9 +562,54 @@ impl Game<'_> {
                     }
                 }
                 Event::OpenStudioFolder => {
-                    let dir = self.active_game_dir().join("recordings");
+                    let dir = self.active_recordings_dir();
                     let _ = std::fs::create_dir_all(&dir);
                     super::packs::open_folder(&dir);
+                }
+                Event::ToggleStudioRecording => {
+                    let is_rec = self.remote.as_ref().is_some_and(|r| r.session.is_recording());
+                    if is_rec {
+                        match self.stop_studio_recording() {
+                            Ok(v) if v["ok"].as_bool() == Some(true) => {
+                                let path = v["path"].as_str().unwrap_or_default();
+                                self.system_message(horizon_client::text::Text::tr("horizon.studio.record.saved", &[&path]));
+                                self.ui.options.studio.recording_active = false;
+                                self.ui.options.studio.recording_status = Some("Saved recording".into());
+                            }
+                            Ok(v) => {
+                                let err = v["error"].as_str().unwrap_or("failed to stop recording");
+                                self.ui.options.studio.recording_status = Some(err.to_string());
+                            }
+                            Err(e) => {
+                                self.ui.options.studio.recording_status = Some(e.to_string());
+                            }
+                        }
+                    } else {
+                        match self.start_studio_recording(None) {
+                            Ok(v) if v["ok"].as_bool() == Some(true) => {
+                                let path = v["path"].as_str().unwrap_or_default();
+                                self.system_message(horizon_client::text::Text::tr("horizon.studio.record.started", &[&path]));
+                                self.ui.options.studio.recording_active = true;
+                                self.ui.options.studio.recording_status = Some("REC 00:00 • 0 KB".into());
+                            }
+                            Ok(v) => {
+                                let err = v["error"].as_str().unwrap_or("failed to start recording");
+                                self.ui.options.studio.recording_status = Some(err.to_string());
+                            }
+                            Err(e) => {
+                                self.ui.options.studio.recording_status = Some(e.to_string());
+                            }
+                        }
+                    }
+                    let dir = self.active_recordings_dir();
+                    self.ui.options.studio.set_record_dir(dir);
+                }
+                Event::DeleteStudioReplay(path) => {
+                    if let Err(e) = std::fs::remove_file(&path) {
+                        log::warn!("Horizon Studio: could not delete {}: {e}", path.display());
+                    }
+                    let dir = self.active_recordings_dir();
+                    self.ui.options.studio.set_record_dir(dir);
                 }
             }
         }

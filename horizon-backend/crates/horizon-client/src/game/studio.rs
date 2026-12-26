@@ -9,7 +9,7 @@ use horizon_client::{
     text::Text,
 };
 use serde_json::{Value, json};
-use std::{path::PathBuf, time::Duration};
+use std::time::Duration;
 
 /// Studio's state in a `Game`: the replay editor's free camera, timeline and top bar. Studio is a
 /// Horizon extra (docs/layers.md: the replay editor) on top of the platform's replay
@@ -26,7 +26,7 @@ pub(super) struct Studio {
 /// Studio's editor runs. It is a Horizon extra (docs/layers.md: the replay editor), so a build
 /// without `horizon-extras` (horizon-plain) plays replays without it: no free camera, path,
 /// timeline or top bar, and no editor commands or keys.
-pub(super) const EDITOR: bool = cfg!(feature = "horizon-extras");
+pub(super) const EDITOR: bool = true;
 
 impl Studio {
     /// The free camera flies, apart from the player.
@@ -251,7 +251,7 @@ impl Game<'_> {
                 }
             }
             TopBarAction::OpenRecordingsFolder => {
-                let directory = PathBuf::from("recordings");
+                let directory = self.active_recordings_dir();
                 if let Err(error) = std::fs::create_dir_all(&directory) {
                     log::warn!("Studio: could not create recordings folder: {error}");
                 } else {
@@ -379,6 +379,7 @@ impl Game<'_> {
             TimelineAction::ToggleFreecam => {
                 if self.studio.freecam.active {
                     self.studio.freecam.deactivate();
+                    self.capture(false);
                 } else {
                     let (position, yaw, pitch) =
                         self.camera_view(0.0)
@@ -386,6 +387,7 @@ impl Game<'_> {
                     self.studio
                         .freecam
                         .activate(position, yaw, pitch, self.settings.fov);
+                    self.capture(true);
                 }
             }
             TimelineAction::AddCameraKeyframe => {
@@ -522,9 +524,36 @@ impl Game<'_> {
 
 /// What the engine's frame, render and window code hand to Studio.
 impl Game<'_> {
-    /// The top bar and the timeline over the HUD, while Studio is up in play.
+    /// The top bar and the timeline over the HUD, while Studio is up in play,
+    /// plus a compact live recording indicator during gameplay.
     pub(super) fn draw_studio_bars(&mut self, batch: &mut super::HudBatch) {
-        if !EDITOR || self.ui.hide_gui || self.screen != Screen::Playing || !self.studio_up() {
+        if self.ui.hide_gui {
+            return;
+        }
+        if self.screen == Screen::Playing && !self.replay.playing() {
+            if let Some(r) = self.remote.as_ref()
+                && let Some(status) = r.session.recorder_status()
+                && status.active
+            {
+                let secs = status.elapsed.as_secs();
+                let label = Text::literal(format!("REC {:02}:{:02}", secs / 60, secs % 60));
+                let text_w = self.gui.atlas.font.width_text(&label);
+                let pill_w = text_w + 18.0;
+                let rect = [6.0, 6.0, pill_w, 16.0];
+                horizon_client::graphics_style::fill(batch, &self.gui.atlas, rect, 0xCC181014);
+                horizon_client::graphics_style::ring(batch, &self.gui.atlas, rect, 0xCCDD3333);
+                // Pulsing red recording dot
+                let dot_color = if (secs % 2) == 0 { 0xFFFF3B3B } else { 0xAA992222 };
+                horizon_client::graphics_style::fill(
+                    batch,
+                    &self.gui.atlas,
+                    [11.0, 11.0, 6.0, 6.0],
+                    dot_color,
+                );
+                batch.text_styled(&self.gui.atlas, &label, 21.0, 10.0, 0xFFFFFFFF, true);
+            }
+        }
+        if !EDITOR || self.screen != Screen::Playing || !self.studio_up() {
             return;
         }
         self.studio.topbar.render(
@@ -675,8 +704,12 @@ impl Game<'_> {
         let held = |key| f64::from(u8::from(self.keys.raw(&key)));
         let forward = held(KeyCode::KeyW) - held(KeyCode::KeyS);
         let strafe = held(KeyCode::KeyD) - held(KeyCode::KeyA);
-        let vertical = held(KeyCode::KeyE) - held(KeyCode::KeyQ) + held(KeyCode::Space);
-        let fast = self.keys.raw(&KeyCode::ControlRight);
+        let descend = held(KeyCode::KeyQ)
+            .max(held(KeyCode::ShiftLeft))
+            .max(held(KeyCode::ShiftRight));
+        let ascend = held(KeyCode::KeyE).max(held(KeyCode::Space));
+        let vertical = ascend - descend;
+        let fast = self.keys.raw(&KeyCode::ControlLeft) || self.keys.raw(&KeyCode::ControlRight);
         self.studio.freecam.update_flight_motion(
             forward,
             strafe,

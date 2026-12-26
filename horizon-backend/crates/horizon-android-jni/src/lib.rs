@@ -54,11 +54,14 @@ fn apply_version_env_vars(protocol_id: i32, active_version_id: Option<&str>) {
 }
 
 fn apply_dir_env_vars(game_dir: &std::path::Path, resources_dir: &std::path::Path) {
+    let tmp_dir = game_dir.join("tmp");
+    let _ = std::fs::create_dir_all(&tmp_dir);
     unsafe {
         std::env::set_var("HORIZON_HOME", game_dir);
         std::env::set_var("HORIZON_GAME_DIR", game_dir);
         std::env::set_var("HORIZON_RESOURCES", resources_dir);
         std::env::set_var("HORIZON_RESOURCES_DIR", resources_dir);
+        std::env::set_var("TMPDIR", &tmp_dir);
     }
 }
 

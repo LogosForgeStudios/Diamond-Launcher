@@ -713,14 +713,19 @@ impl TimelineUi {
             let norm = ((cursor.0 - track_start_x) / track_w).clamp(0.0, 1.0);
             let click_time = (norm * total_dur).round() as u64;
 
-            // Click on Master Sequence Bar: snap slider to selected scene start
+            // Click on Master Sequence Bar: snap to scene start when split into scenes,
+            // or scrub directly to the clicked timestamp when unsplit.
             if cursor.1 >= bar_y && cursor.1 <= bar_y + bar_h {
                 let scene = self.scene_at_time(click_time);
                 self.selected_scene = scene;
-                let scene_start = self.scene_start_time(scene);
-                self.current_time_ms = scene_start;
+                let target_time = if self.split_points.is_empty() {
+                    click_time
+                } else {
+                    self.scene_start_time(scene)
+                };
+                self.current_time_ms = target_time;
                 self.dragging_playhead = true;
-                self.pending_seek_ms = Some(scene_start);
+                self.pending_seek_ms = Some(target_time);
                 return TimelineAction::PauseForSeek;
             }
 

@@ -249,6 +249,9 @@ impl Game<'_> {
             self.close_studio_replay();
             return Ok(());
         }
+        if self.remote.as_ref().is_some_and(|r| r.session.is_recording()) {
+            let _ = self.stop_studio_recording();
+        }
         // A recording cannot cross into another world, and a replay feeding the
         // title screen is nonsense.
         self.repro_world_closed();

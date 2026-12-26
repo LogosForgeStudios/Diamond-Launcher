@@ -1502,6 +1502,10 @@ pub enum Event {
     OpenStudioFolder,
     /// Start playback from the selected Studio recording.
     OpenStudioReplay(std::path::PathBuf),
+    /// Start or stop live Studio replay recording in the current world.
+    ToggleStudioRecording,
+    /// Delete a saved `.mcpr` recording file from the recordings folder.
+    DeleteStudioReplay(std::path::PathBuf),
 }
 /// A row of the Music page: the track, and the pool it is played from.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -3763,11 +3767,17 @@ impl OptionsUi {
                 return Vec::new();
             }
             use crate::studio_ui::StudioAction;
-            return match self.studio.click((x, y), size) {
+            return match self.studio.click_in_context((x, y), size, self.in_world) {
                 StudioAction::None => Vec::new(),
                 StudioAction::Refresh => vec![Event::ButtonClick],
                 StudioAction::OpenReplay(path) => {
                     vec![Event::ButtonClick, Event::OpenStudioReplay(path)]
+                }
+                StudioAction::DeleteReplay(path) => {
+                    vec![Event::ButtonClick, Event::DeleteStudioReplay(path)]
+                }
+                StudioAction::ToggleRecording => {
+                    vec![Event::ButtonClick, Event::ToggleStudioRecording]
                 }
                 StudioAction::OpenFolder => vec![Event::ButtonClick, Event::OpenStudioFolder],
                 StudioAction::Back => {

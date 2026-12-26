@@ -693,6 +693,9 @@ impl Loading {
 
     fn open_menu_options(&mut self, page: Page) {
         self.refresh_startup_mods_list();
+        self.menu.options.studio.set_record_dir(Game::game_dir().join("recordings"));
+        self.menu.options.studio.recording_active = false;
+        self.menu.options.studio.recording_status = None;
         self.menu.options.open_at(false, page);
         self.menu.options.languages = horizon_client::lang::available(&[&self.menu.root]);
         self.menu.options.pack_infos = packs::pack_infos(&self.vanilla_root, &[]);
@@ -904,7 +907,7 @@ impl Loading {
                 | Event::PlayMusicTrack(..)
                 | Event::Volume(..) => {}
                 Event::OpenStudioFolder => {
-                    let dir = std::path::PathBuf::from("recordings");
+                    let dir = Game::game_dir().join("recordings");
                     let _ = std::fs::create_dir_all(&dir);
                     packs::open_folder(&dir);
                 }
@@ -912,6 +915,13 @@ impl Loading {
                     self.menu.options_open = false;
                     self.menu.dragging = false;
                     self.menu.pending = Some(PendingWorldEntry::StudioReplay(path));
+                }
+                Event::ToggleStudioRecording => {}
+                Event::DeleteStudioReplay(path) => {
+                    if let Err(e) = std::fs::remove_file(&path) {
+                        log::warn!("Horizon Studio: could not delete {}: {e}", path.display());
+                    }
+                    self.menu.options.studio.set_record_dir(Game::game_dir().join("recordings"));
                 }
             }
         }

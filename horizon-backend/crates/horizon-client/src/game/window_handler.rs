@@ -481,7 +481,7 @@ impl Game<'_> {
                         && self.book.is_none()
                         && !self.dialog_open()
                         && !self.prompt_open();
-                    if in_gameplay && !self.captured {
+                    if in_gameplay && !self.captured && !self.studio_up() {
                         self.capture(true);
                     }
                     let prev_screen = self.screen;
@@ -581,7 +581,7 @@ impl Game<'_> {
                         && self.book.is_none()
                         && !self.dialog_open()
                         && !self.prompt_open();
-                    if !in_gameplay {
+                    if !in_gameplay || self.studio_up() {
                         self.handle_window_event(
                             event_loop,
                             win_id,
@@ -634,7 +634,60 @@ impl Game<'_> {
                         && self.book.is_none()
                         && !self.dialog_open()
                         && !self.prompt_open();
-                    if in_gameplay {
+                    if in_gameplay && self.studio_up() {
+                        self.keyboard_mouse = true;
+                        let touches_studio_ui = self.studio.timeline.dragging_playhead
+                            || self.studio.timeline.dragging_keyframe.is_some()
+                            || self.studio.topbar.open_menu.is_some()
+                            || self.renderer.as_ref().is_some_and(|r| {
+                                let b = HudBatch::new([r.config.width, r.config.height]);
+                                let gy = y / b.scale;
+                                gy <= self.studio.topbar.height
+                                    || (self.studio.timeline.visible
+                                        && gy >= b.height - self.studio.timeline.height())
+                            });
+                        if touches_studio_ui {
+                            self.handle_window_event(
+                                event_loop,
+                                win_id,
+                                WindowEvent::CursorMoved {
+                                    device_id: DeviceId::dummy(),
+                                    position: winit::dpi::PhysicalPosition::new(
+                                        f64::from(x),
+                                        f64::from(y),
+                                    ),
+                                },
+                                input_trace::InputOrigin::User,
+                            );
+                            if action == 0 {
+                                self.handle_window_event(
+                                    event_loop,
+                                    win_id,
+                                    WindowEvent::MouseInput {
+                                        device_id: DeviceId::dummy(),
+                                        state: ElementState::Pressed,
+                                        button: MouseButton::Left,
+                                    },
+                                    input_trace::InputOrigin::User,
+                                );
+                            } else if action == 2 || action == 3 {
+                                self.handle_window_event(
+                                    event_loop,
+                                    win_id,
+                                    WindowEvent::MouseInput {
+                                        device_id: DeviceId::dummy(),
+                                        state: ElementState::Released,
+                                        button: MouseButton::Left,
+                                    },
+                                    input_trace::InputOrigin::User,
+                                );
+                            }
+                        } else if self.studio.flying() && action == 1 && (dx != 0.0 || dy != 0.0) {
+                            self.pad_yield_input(event_loop);
+                            self.mouse.add_motion(f64::from(dx), f64::from(dy));
+                            self.last_input = Instant::now();
+                        }
+                    } else if in_gameplay {
                         if !self.captured {
                             self.capture(true);
                         }

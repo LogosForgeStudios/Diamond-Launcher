@@ -638,27 +638,41 @@ struct TemporaryStream {
 }
 
 impl TemporaryStream {
-    fn create() -> io::Result<Self> {
+    fn create_in(preferred_dir: Option<&Path>) -> io::Result<Self> {
+        let mut candidates: Vec<PathBuf> = Vec::with_capacity(2);
+        if let Some(dir) = preferred_dir.filter(|d| !d.as_os_str().is_empty()) {
+            candidates.push(dir.to_path_buf());
+        }
+        let sys_tmp = std::env::temp_dir();
+        if !candidates.iter().any(|d| d == &sys_tmp) {
+            candidates.push(sys_tmp);
+        }
+
         let mut last_error = None;
-        for attempt in 0..16 {
-            let nanos = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0, |duration| duration.as_nanos());
-            let path = std::env::temp_dir().join(format!(
-                "horizon-mcpr-{}-{nanos}-{attempt}.tmcpr",
-                std::process::id()
-            ));
-            match create_private_file(&path) {
-                Ok(file) => {
-                    return Ok(Self {
-                        path,
-                        reader: BufReader::with_capacity(64 * 1024, file),
-                    });
+        for dir in candidates {
+            for attempt in 0..16 {
+                let nanos = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0, |duration| duration.as_nanos());
+                let path = dir.join(format!(
+                    ".horizon-mcpr-{}-{nanos}-{attempt}.tmcpr",
+                    std::process::id()
+                ));
+                match create_private_file(&path) {
+                    Ok(file) => {
+                        return Ok(Self {
+                            path,
+                            reader: BufReader::with_capacity(64 * 1024, file),
+                        });
+                    }
+                    Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+                        last_error = Some(error);
+                    }
+                    Err(error) => {
+                        last_error = Some(error);
+                        break;
+                    }
                 }
-                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
-                    last_error = Some(error);
-                }
-                Err(error) => return Err(error),
             }
         }
         Err(last_error.unwrap_or_else(|| io::Error::other("could not create stream temp file")))
@@ -756,7 +770,7 @@ impl McprReader {
                 format!("recording.tmcpr is larger than {MAX_STREAM_BYTES} bytes"),
             ));
         }
-        let mut stream = TemporaryStream::create()?;
+        let mut stream = TemporaryStream::create_in(path.parent())?;
         let mut stream_size = 0u64;
         let mut stream_crc = crc32fast::Hasher::new();
         let mut buffer = [0; 64 * 1024];
