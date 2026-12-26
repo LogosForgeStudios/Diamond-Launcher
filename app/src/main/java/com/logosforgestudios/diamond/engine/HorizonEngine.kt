@@ -226,10 +226,10 @@ data class SetupProgress(
 @Immutable
 data class HorizonSettings(
     val graphicsApi: String = "auto",
-    val presentMode: String = "vsync",
+    val presentMode: String = "auto",
     val framePacing: String = "efficient",
     val resolutionScale: Int = 100,
-    val targetFps: Int = 60,
+    val targetFps: Int = 0,
     val gpuCulling: Boolean = false,
     val caveCulling: Boolean = true,
     val entityCulling: Boolean = true,
@@ -1487,7 +1487,7 @@ class HorizonEngine(context: Context) {
         val defaultResScale = 100
         val defaultRenderDist = 7
         val defaultWorkers = 0
-        val defaultDlThreads = if (smartMem.isLowRamDevice) 3 else 8
+        val defaultDlThreads = 8
         val globalJson = if (unifiedSettingsFile.isFile) {
             runCatching { JSONObject(unifiedSettingsFile.readText(StandardCharsets.UTF_8)) }.getOrNull()
         } else null
@@ -1512,53 +1512,24 @@ class HorizonEngine(context: Context) {
             ?: "auto"
         val validApi = if (apiRaw in listOf("auto", "vulkan", "opengl")) apiRaw else "auto"
 
-        val migratedTargetResScale = 80
-        var resScale = gMap["resolutionScale"]?.toIntOrNull()?.coerceIn(25, 200)
+        val resScale = gMap["resolutionScale"]?.toIntOrNull()?.coerceIn(25, 200)
             ?: json?.optInt("resolutionScale", -1)?.takeIf { it in 25..200 }
             ?: prefs.getInt("resolutionScale", defaultResScale).coerceIn(25, 200)
-        if (!prefs.getBoolean("migrated_res_scale_60_v1", false)) {
-            if (resScale == 60) {
-                resScale = migratedTargetResScale
-                prefs.edit()
-                    .putInt("resolutionScale", resScale)
-                    .putBoolean("migrated_res_scale_60_v1", true)
-                    .apply()
-                val graphicsFile = File(activeInstanceDir, "horizon-graphics.txt")
-                if (graphicsFile.isFile && gMap["resolutionScale"] == "60") {
-                    runCatching {
-                        val updatedMap = gMap.toMutableMap()
-                        updatedMap["resolutionScale"] = resScale.toString()
-                        graphicsFile.writeText(
-                            updatedMap.entries.joinToString("\n") { "${it.key}:${it.value}" } + "\n",
-                            StandardCharsets.UTF_8,
-                        )
-                    }
-                }
-                if (json != null && json.optInt("resolutionScale", -1) == 60) {
-                    runCatching {
-                        json.put("resolutionScale", resScale)
-                        unifiedSettingsFile.writeText(json.toString(2), StandardCharsets.UTF_8)
-                    }
-                }
-            } else {
-                prefs.edit().putBoolean("migrated_res_scale_60_v1", true).apply()
-            }
-        }
 
         val rawFps = json?.optInt("targetFps", -1)?.takeIf { it == 0 || it in 30..260 }
             ?: prefs.getInt("targetFps", -1).takeIf { it == 0 || it in 30..260 }
             ?: gMap["targetFps"]?.toIntOrNull()?.takeIf { it == 0 || it in 30..260 }
             ?: oMap["maxFps"]?.toIntOrNull()?.takeIf { it == 0 || it in 30..260 }
-            ?: 60
+            ?: 0
         val fpsVal = if (rawFps == 0 || rawFps >= 260) 0 else rawFps.coerceIn(30, 240)
 
-        val renderDist = oMap["renderDistance"]?.toIntOrNull()?.coerceIn(2, 24)
-            ?: json?.optInt("renderDistance", -1)?.takeIf { it in 2..24 }
-            ?: prefs.getInt("renderDistance", defaultRenderDist)
+        val renderDist = oMap["renderDistance"]?.toIntOrNull()?.coerceIn(2, 128)
+            ?: json?.optInt("renderDistance", -1)?.takeIf { it in 2..128 }
+            ?: prefs.getInt("renderDistance", defaultRenderDist).coerceIn(2, 128)
 
-        val simDist = oMap["simulationDistance"]?.toIntOrNull()?.coerceIn(2, 16)
-            ?: json?.optInt("simulationDistance", -1)?.takeIf { it in 2..16 }
-            ?: prefs.getInt("simulationDistance", 5).coerceIn(2, 16)
+        val simDist = oMap["simulationDistance"]?.toIntOrNull()?.coerceIn(2, 32)
+            ?: json?.optInt("simulationDistance", -1)?.takeIf { it in 2..32 }
+            ?: prefs.getInt("simulationDistance", 12).coerceIn(2, 32)
 
         val lodDist = gMap["lodDistance"]?.toIntOrNull()?.coerceIn(0, 128)
             ?: json?.optInt("lodDistance", -1)?.takeIf { it in 0..128 }
@@ -1578,7 +1549,7 @@ class HorizonEngine(context: Context) {
 
         val settings = HorizonSettings(
             graphicsApi = validApi,
-            presentMode = json?.optString("presentMode", prefs.getString("presentMode", "vsync") ?: "vsync") ?: "vsync",
+            presentMode = json?.optString("presentMode", prefs.getString("presentMode", "auto") ?: "auto") ?: "auto",
             framePacing = json?.optString("framePacing", prefs.getString("framePacing", "efficient") ?: "efficient") ?: "efficient",
             resolutionScale = resScale,
             targetFps = fpsVal,
@@ -1633,9 +1604,9 @@ class HorizonEngine(context: Context) {
                 ?: "hollow"),
             particleCulling = gMap["particleCulling"]?.takeIf { it in listOf("off", "sync", "async") }
                 ?: json?.optString("particleCulling", prefs.getString("particleCulling", "async") ?: "async") ?: "async",
-            chunkUpdates = (gMap["chunkUpdates"]?.toIntOrNull() ?: json?.optInt("chunkUpdates", prefs.getInt("chunkUpdates", 2)) ?: 2).coerceIn(1, 8),
-            textureBudgetMiB = (gMap["textureBudgetMiB"]?.toIntOrNull() ?: json?.optInt("textureBudgetMiB", prefs.getInt("textureBudgetMiB", 256)) ?: 256).coerceIn(64, 1024),
-            uploadBudgetKiB = (gMap["uploadBudgetKiB"]?.toIntOrNull() ?: json?.optInt("uploadBudgetKiB", prefs.getInt("uploadBudgetKiB", 512)) ?: 512).coerceIn(128, 2048),
+            chunkUpdates = (gMap["chunkUpdates"]?.toIntOrNull() ?: json?.optInt("chunkUpdates", prefs.getInt("chunkUpdates", 0)) ?: 0).coerceIn(0, 512),
+            textureBudgetMiB = (gMap["textureBudgetMiB"]?.toIntOrNull() ?: json?.optInt("textureBudgetMiB", prefs.getInt("textureBudgetMiB", 0)) ?: 0).coerceIn(0, 16384),
+            uploadBudgetKiB = (gMap["uploadBudgetKiB"]?.toIntOrNull() ?: json?.optInt("uploadBudgetKiB", prefs.getInt("uploadBudgetKiB", 0)) ?: 0).coerceIn(0, 65536),
             opaqueIce = gMap["opaqueIce"]?.let { it == "true" } ?: json?.optBoolean("opaqueIce", prefs.getBoolean("opaqueIce", false)) ?: false,
             animatedTextures = gMap["animatedTextures"]?.let { it == "true" } ?: json?.optBoolean("animatedTextures", prefs.getBoolean("animatedTextures", true)) ?: true,
             skyEnabled = gMap["sky"]?.let { it == "true" } ?: json?.optBoolean("skyEnabled", prefs.getBoolean("skyEnabled", true)) ?: true,
@@ -1810,9 +1781,9 @@ class HorizonEngine(context: Context) {
         existingGraphics["blockEntityCacheChests"] = existingGraphics["blockEntityCacheChests"] ?: "true"
         existingGraphics["blockEntityCacheBanners"] = existingGraphics["blockEntityCacheBanners"] ?: "true"
         existingGraphics["blockEntityCacheCopperGolemStatues"] = existingGraphics["blockEntityCacheCopperGolemStatues"] ?: "true"
-        existingGraphics["chunkUpdates"] = settings.chunkUpdates.coerceIn(1, 8).toString()
-        existingGraphics["uploadBudgetKiB"] = settings.uploadBudgetKiB.coerceIn(128, 2048).toString()
-        existingGraphics["textureBudgetMiB"] = settings.textureBudgetMiB.coerceIn(64, 1024).toString()
+        existingGraphics["chunkUpdates"] = settings.chunkUpdates.coerceIn(0, 512).toString()
+        existingGraphics["uploadBudgetKiB"] = settings.uploadBudgetKiB.coerceIn(0, 65536).toString()
+        existingGraphics["textureBudgetMiB"] = settings.textureBudgetMiB.coerceIn(0, 16384).toString()
         existingGraphics["sky"] = settings.skyEnabled.toString()
         existingGraphics["fog"] = settings.fogEnabled.toString()
         existingGraphics["weather"] = settings.weatherEnabled.toString()
@@ -1863,8 +1834,8 @@ class HorizonEngine(context: Context) {
         existingOptions["maxFps"] = if (settings.targetFps <= 0) "260" else settings.targetFps.toString()
         existingOptions["enableVsync"] = (settings.presentMode == "vsync").toString()
         existingOptions["fullscreen"] = "true"
-        existingOptions["renderDistance"] = settings.renderDistance.coerceIn(2, 24).toString()
-        existingOptions["simulationDistance"] = settings.simulationDistance.coerceIn(2, 16).toString()
+        existingOptions["renderDistance"] = settings.renderDistance.coerceIn(2, 128).toString()
+        existingOptions["simulationDistance"] = settings.simulationDistance.coerceIn(2, 32).toString()
         if (!existingOptions.containsKey("menuBackgroundBlurriness")) {
             existingOptions["menuBackgroundBlurriness"] = "0"
         }

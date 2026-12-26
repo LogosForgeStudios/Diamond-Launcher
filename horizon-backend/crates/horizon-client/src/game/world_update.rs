@@ -404,75 +404,14 @@ impl Game<'_> {
                 };
                 let (mut count, mut bg_count, mut bytes) = (0usize, 0usize, 0u64);
                 let auto = !budgeted;
-                let android_strained = if cfg!(target_os = "android") {
-                    thread_local! {
-                        static LAST_UPLOAD_TICK: std::cell::Cell<Option<Instant>> = const { std::cell::Cell::new(None) };
-                    }
-                    let now = Instant::now();
-                    let prev = LAST_UPLOAD_TICK.with(|c| c.replace(Some(now)));
-                    prev.is_some_and(|p| now.saturating_duration_since(p) > std::time::Duration::from_millis(22))
-                } else {
-                    false
-                };
-                let auto_time = if cfg!(target_os = "android") {
-                    match (arriving, android_strained) {
-                        (true, false) => std::time::Duration::from_micros(4000),
-                        (false, false) => std::time::Duration::from_micros(2500),
-                        (true, true) => std::time::Duration::from_micros(2000),
-                        (false, true) => std::time::Duration::from_micros(1200),
-                    }
-                } else if arriving {
-                    AUTO_UPLOAD_TIME_ARRIVING
-                } else {
-                    AUTO_UPLOAD_TIME
-                };
-                let hard_time = if cfg!(target_os = "android") {
-                    match (arriving, android_strained) {
-                        (true, false) => std::time::Duration::from_micros(5500),
-                        (false, false) => std::time::Duration::from_micros(4000),
-                        (true, true) => std::time::Duration::from_micros(3000),
-                        (false, true) => std::time::Duration::from_micros(2000),
-                    }
-                } else {
-                    std::time::Duration::MAX
-                };
-                let bg_upload_cap = if cfg!(target_os = "android") && auto {
-                    match (arriving, android_strained) {
-                        (true, false) => 24,
-                        (false, false) => 16,
-                        (true, true) => 8,
-                        (false, true) => 4,
-                    }
-                } else {
-                    usize::MAX
-                };
-                let total_upload_cap = if cfg!(target_os = "android") {
-                    match (arriving, android_strained) {
-                        (true, false) => 36usize,
-                        (false, false) => 24usize,
-                        (true, true) => 12usize,
-                        (false, true) => 6usize,
-                    }
-                } else {
-                    usize::MAX
-                };
-                let auto_byte_cap = if cfg!(target_os = "android") && auto {
-                    match (arriving, android_strained) {
-                        (true, false) => 3 * 1024 * 1024,
-                        (false, false) => 2 * 1024 * 1024,
-                        (true, true) => 1024 * 1024,
-                        (false, true) => 512 * 1024,
-                    }
-                } else {
-                    0u64
-                };
+                let auto_time = AUTO_UPLOAD_TIME;
+                let hard_time = std::time::Duration::MAX;
+                let bg_upload_cap = usize::MAX;
+                let total_upload_cap = usize::MAX;
+                let auto_byte_cap = 0u64;
                 let started = Instant::now();
                 let upload_span = horizon_client::spans::guard("upload_queue");
-                let urgent_cap = if cfg!(target_os = "android") {
-                    if android_strained { 4usize } else { 12usize }
-                } else {
-                    usize::MAX
-                };
+                let urgent_cap = usize::MAX;
                 let mut urgent_count = 0usize;
                 while let Some((key, mesh)) = pending.last() {
                     if count >= total_upload_cap
@@ -569,11 +508,7 @@ impl Game<'_> {
                 renderer.queue_lods(meshes, lod.removed(), lod.take_cutout());
                 // A finished job can hold hundreds of tiles: spread them
                 // over frames rather than stall one.
-                let lod_upload_budget = if cfg!(target_os = "android") {
-                    std::time::Duration::from_millis(1)
-                } else {
-                    std::time::Duration::from_millis(2)
-                };
+                let lod_upload_budget = std::time::Duration::from_millis(2);
                 horizon_client::spans::time("lod_upload", || {
                     renderer.upload_lods(lod_upload_budget)
                 });

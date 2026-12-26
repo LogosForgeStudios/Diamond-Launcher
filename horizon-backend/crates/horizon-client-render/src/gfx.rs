@@ -5821,7 +5821,7 @@ impl Renderer {
             .iter()
             .filter_map(|m| match m {
                 wgpu::PresentMode::Fifo => Some(PresentMode::Fifo),
-                wgpu::PresentMode::Mailbox if !cfg!(target_os = "android") => Some(PresentMode::Mailbox),
+                wgpu::PresentMode::Mailbox => Some(PresentMode::Mailbox),
                 wgpu::PresentMode::Immediate => Some(PresentMode::Immediate),
                 _ => None,
             })
@@ -13228,15 +13228,8 @@ impl Renderer {
         self.queue.wait();
     }
     fn wait_frames(&mut self) {
-        let max_in_flight = if self.shader_pack_active() {
-            1
-        } else {
-            2
-        };
-        if cfg!(target_os = "android")
-            && max_in_flight >= 2
-            && self.in_flight.len() <= max_in_flight
-        {
+        let max_in_flight = 2;
+        if cfg!(target_os = "android") && self.in_flight.len() <= max_in_flight {
             let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 self.device.poll(wgpu::PollType::Poll)
             }));

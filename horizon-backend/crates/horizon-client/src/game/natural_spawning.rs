@@ -886,11 +886,7 @@ impl<'a> Game<'a> {
                 }));
             let spawn_players = std::mem::take(&mut scratch.spawn_players);
             laps.lap("sn_materialize");
-            let effective_spawnable = if cfg!(target_os = "android") {
-                spawnable.min((scratch.candidates.len() as i32).max(60))
-            } else {
-                spawnable
-            };
+            let effective_spawnable = spawnable;
             let mut state = SpawnState::new(&level, effective_spawnable, spawn_players, counted, |cx, cz| {
                 self.world.chunks.contains_key(&(cx, cz))
             });

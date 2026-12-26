@@ -224,13 +224,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             fov: 70.0,
-            #[cfg(target_os = "android")]
-            render_distance: 8,
-            #[cfg(not(target_os = "android"))]
             render_distance: 12,
-            #[cfg(target_os = "android")]
-            simulation_distance: 6,
-            #[cfg(not(target_os = "android"))]
             simulation_distance: 12,
             sensitivity: 0.5,
             master_volume: 1.0,
@@ -246,18 +240,12 @@ impl Default for Settings {
             fullscreen: false,
             smooth_lighting: true,
             clouds: "true".into(),
-            #[cfg(target_os = "android")]
-            cloud_range: 64,
-            #[cfg(not(target_os = "android"))]
             cloud_range: 128,
             particles: 0,
             entity_distance: 1.0,
             entity_shadows: true,
             biome_blend: 2,
             graphics_preset: "fancy".into(),
-            #[cfg(target_os = "android")]
-            mipmap_levels: 2,
-            #[cfg(not(target_os = "android"))]
             mipmap_levels: 4,
             weather_radius: 10,
             chunk_fade: 0.75,

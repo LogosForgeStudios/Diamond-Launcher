@@ -255,7 +255,7 @@ impl Options {
                 .filter(|v| !v.is_empty())
                 .map(PathBuf::from),
             legacy_rules: initial_rules,
-            distance: if cfg!(target_os = "android") { 6 } else { 12 },
+            distance: 12,
             distance_override: None,
             seed: 0,
             creative: false,

@@ -899,31 +899,19 @@ impl Default for Graphics {
             blue_map: crate::bluemap::Settings::default(),
             cave_culling: true,
             gpu_culling: GpuCullingMode::Off,
-            entity_culling: if cfg!(target_os = "android") {
-                EntityCullingMode::Asynchronous
-            } else {
-                EntityCullingMode::Off
-            },
-            entity_culling_precheck: if cfg!(target_os = "android") { 16 } else { 64 },
-            particle_culling: if cfg!(target_os = "android") {
-                ParticleCullingMode::Asynchronous
-            } else {
-                ParticleCullingMode::Off
-            },
-            leaf_culling: if cfg!(target_os = "android") {
-                LeafCullingMode::Hidden
-            } else {
-                LeafCullingMode::Off
-            },
+            entity_culling: EntityCullingMode::Off,
+            entity_culling_precheck: 64,
+            particle_culling: ParticleCullingMode::Off,
+            leaf_culling: LeafCullingMode::Off,
             opaque_ice: false,
-            cache_shulker_boxes: cfg!(target_os = "android"),
+            cache_shulker_boxes: true,
             // Sign text has used its renderer cache independently of the new model caches.
             cache_signs: true,
-            cache_decorated_pots: cfg!(target_os = "android"),
-            cache_bells: cfg!(target_os = "android"),
-            cache_chests: cfg!(target_os = "android"),
-            cache_banners: cfg!(target_os = "android"),
-            cache_copper_golem_statues: cfg!(target_os = "android"),
+            cache_decorated_pots: true,
+            cache_bells: true,
+            cache_chests: true,
+            cache_banners: true,
+            cache_copper_golem_statues: true,
             chunk_updates: 0,
             upload_budget_kib: 0,
             texture_budget_mib: 0,

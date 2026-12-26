@@ -104,11 +104,7 @@ impl Compositor {
     pub fn set_vsync(&mut self, vsync: bool) {
         let mode = [wgpu::PresentMode::Mailbox, wgpu::PresentMode::Immediate]
             .into_iter()
-            .find(|m| {
-                !vsync
-                    && !(cfg!(target_os = "android") && *m == wgpu::PresentMode::Mailbox)
-                    && self.present_modes.contains(m)
-            })
+            .find(|m| !vsync && self.present_modes.contains(m))
             .unwrap_or(wgpu::PresentMode::Fifo);
         if mode != self.config.present_mode {
             self.config.present_mode = mode;

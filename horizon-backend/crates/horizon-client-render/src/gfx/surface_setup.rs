@@ -67,12 +67,9 @@ pub(super) fn set_up_surface(
         config.desired_maximum_frame_latency = 2;
     }
     config.present_mode = keep_mode
-        .filter(|mode| {
-            caps.present_modes.contains(mode)
-                && !(cfg!(target_os = "android") && *mode == wgpu::PresentMode::Mailbox)
-        })
+        .filter(|mode| caps.present_modes.contains(mode))
         .unwrap_or_else(|| {
-            if !cfg!(target_os = "android") && caps.present_modes.contains(&wgpu::PresentMode::Mailbox) {
+            if caps.present_modes.contains(&wgpu::PresentMode::Mailbox) {
                 wgpu::PresentMode::Mailbox
             } else if caps.present_modes.contains(&wgpu::PresentMode::Fifo) {
                 wgpu::PresentMode::Fifo
