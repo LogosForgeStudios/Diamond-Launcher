@@ -5821,7 +5821,7 @@ impl Renderer {
             .iter()
             .filter_map(|m| match m {
                 wgpu::PresentMode::Fifo => Some(PresentMode::Fifo),
-                wgpu::PresentMode::Mailbox => Some(PresentMode::Mailbox),
+                wgpu::PresentMode::Mailbox if !cfg!(target_os = "android") => Some(PresentMode::Mailbox),
                 wgpu::PresentMode::Immediate => Some(PresentMode::Immediate),
                 _ => None,
             })

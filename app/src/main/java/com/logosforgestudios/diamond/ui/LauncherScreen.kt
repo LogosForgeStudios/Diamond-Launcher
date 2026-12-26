@@ -69,6 +69,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.outlined.GridView
@@ -9800,6 +9801,7 @@ private fun DiscoverBrowserTabContent(
     var categoryFilter by remember { mutableStateOf("All") }
     var filtersExpanded by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
+    var currentPage by remember { mutableStateOf(1) }
     var hits by remember { mutableStateOf(preloadedShaders) }
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -9830,7 +9832,12 @@ private fun DiscoverBrowserTabContent(
 
     val mcVersionChoices = remember { listOf("Any", "26.4.1", "26.4", "26.3", "1.21.4", "1.21.1", "1.20.1", "1.19.2") }
 
-    LaunchedEffect(provider, modrinthSection, sortOption, mcVersionFilter, categoryFilter, searchQuery, preloadedShaders) {
+    LaunchedEffect(provider, modrinthSection, sortOption, mcVersionFilter, categoryFilter, searchQuery) {
+        currentPage = 1
+    }
+
+    LaunchedEffect(provider, modrinthSection, sortOption, mcVersionFilter, categoryFilter, searchQuery, currentPage, preloadedShaders) {
+        val pageOffset = (currentPage - 1) * 24
         if (provider == DiscoverProvider.DIAMOND_HUB) {
             if (searchQuery.isNotBlank()) delay(220L)
             isLoading = true
@@ -9847,6 +9854,7 @@ private fun DiscoverBrowserTabContent(
                 sort = hubSort,
                 mcVersion = mcVersionFilter,
                 limit = 24,
+                offset = pageOffset,
             )
             res.onSuccess { list ->
                 hits = list
@@ -9857,7 +9865,8 @@ private fun DiscoverBrowserTabContent(
             isLoading = false
             return@LaunchedEffect
         }
-        val isDefaultShaders = modrinthSection == ModrinthSection.SHADERS &&
+        val isDefaultShaders = currentPage == 1 &&
+            modrinthSection == ModrinthSection.SHADERS &&
             sortOption == ModrinthSortOption.DOWNLOADS &&
             mcVersionFilter == "Any" &&
             categoryFilter == "All" &&
@@ -9879,6 +9888,7 @@ private fun DiscoverBrowserTabContent(
             category = categoryFilter,
             worldsOnly = modrinthSection.worldsOnly,
             limit = 24,
+            offset = pageOffset,
         )
         res.onSuccess { list ->
             hits = list
@@ -10257,6 +10267,48 @@ private fun DiscoverBrowserTabContent(
                         }
                     },
                 )
+            }
+            item(key = "discover_pagination_bar", contentType = "pagination") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp, bottom = 14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    OutlinedButton(
+                        onClick = { if (currentPage > 1) currentPage -= 1 },
+                        enabled = currentPage > 1 && !isLoading,
+                        shape = RoundedCornerShape(12.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Previous page",
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text("Prev")
+                    }
+                    Text(
+                        text = "Page $currentPage",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = GothicSilver,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    OutlinedButton(
+                        onClick = { currentPage += 1 },
+                        enabled = !isLoading && (hits.size >= 24 || (provider == DiscoverProvider.MODRINTH && modrinthSection.worldsOnly && hits.isNotEmpty())),
+                        shape = RoundedCornerShape(12.dp),
+                    ) {
+                        Text("Next")
+                        Spacer(Modifier.width(6.dp))
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                            contentDescription = "Next page",
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
             }
         }
     }

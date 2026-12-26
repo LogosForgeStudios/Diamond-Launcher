@@ -1145,6 +1145,19 @@ pub extern "system" fn Java_com_logosforgestudios_diamond_engine_HorizonNativeBr
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_logosforgestudios_diamond_engine_HorizonNativeBridge_nativeSetImeInsetPermille<
+    'local,
+>(
+    _env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    permille: jint,
+) {
+    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        horizon_client::entry::set_android_ime_inset_permille(permille);
+    }));
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_logosforgestudios_diamond_engine_HorizonNativeBridge_nativeSetHardwareMouseConnected<
     'local,
 >(

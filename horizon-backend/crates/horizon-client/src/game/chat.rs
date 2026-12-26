@@ -1503,18 +1503,24 @@ impl Game<'_> {
         }
     }
     fn should_lift_chat_for_soft_keyboard() -> bool {
-        cfg!(target_os = "android") && !horizon_client::entry::is_android_hardware_keyboard()
+        cfg!(target_os = "android")
+            && !horizon_client::entry::is_android_hardware_keyboard()
+            && horizon_client::entry::android_ime_inset_permille() > 0
+    }
+    fn lifted_chat_height(&self, raw_h: f32) -> f32 {
+        if !Self::should_lift_chat_for_soft_keyboard() {
+            return raw_h;
+        }
+        let permille = horizon_client::entry::android_ime_inset_permille() as f32;
+        let frac = (permille / 10_000.0).clamp(0.0, 0.72);
+        (raw_h * (1.0 - frac)).round().max(84.0)
     }
     pub(super) fn chat_scroll(&mut self, amount: f32) {
         let cursor = self.cursor;
         let raw_h = self.renderer.as_ref().map_or(720.0, |r| {
             HudBatch::new([r.config.width, r.config.height]).height
         });
-        let height = if Self::should_lift_chat_for_soft_keyboard() {
-            (raw_h * 0.45).round().max(84.0)
-        } else {
-            raw_h
-        };
+        let height = self.lifted_chat_height(raw_h);
         let _ = height;
         let mouse = (cursor.0.floor() as i32, cursor.1.floor() as i32);
         if let Some(screen) = self.ui.chat_screen.as_mut()
@@ -1555,11 +1561,7 @@ impl Game<'_> {
         } else {
             return;
         }
-        let lifted = if Self::should_lift_chat_for_soft_keyboard() {
-            (height * 0.45).round().max(84.0)
-        } else {
-            height
-        };
+        let lifted = self.lifted_chat_height(height);
         let style = self.ui.chat.style_at(
             &self.gui.atlas.font,
             lifted as i32,
@@ -1788,8 +1790,8 @@ impl Game<'_> {
         // frame; vanilla's fade reads it too.
         let now = self.visual_ticks() as f32 + self.clock.fraction() as f32;
         let orig_h = batch.height;
-        if Self::should_lift_chat_for_soft_keyboard() && focused {
-            batch.height = (orig_h * 0.45).round().max(84.0);
+        if focused {
+            batch.height = self.lifted_chat_height(orig_h);
         }
         self.ui.chat.draw(batch, &self.gui.atlas, now, focused);
         batch.height = orig_h;
@@ -1849,11 +1851,7 @@ impl Game<'_> {
             dispatcher: chat_tree(&self.remote),
             registries: &self.ui.registries,
         };
-        let chat_h = if Self::should_lift_chat_for_soft_keyboard() {
-            ((batch.height * 0.45).round() as i32).max(84)
-        } else {
-            batch.height as i32
-        };
+        let chat_h = self.lifted_chat_height(batch.height).round() as i32;
         screen.resize(&m, &c, batch.width as i32, chat_h);
         // Options.getBackgroundColor(Integer.MIN_VALUE).
         let background = if self.settings.file.bool("backgroundForChatOnly") {

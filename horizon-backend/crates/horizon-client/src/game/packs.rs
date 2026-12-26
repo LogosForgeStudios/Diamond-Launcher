@@ -40,6 +40,12 @@ mod folder;
 
 /// `Util.getPlatform().openPath`: the system file manager on the folder.
 pub fn open_folder(dir: &Path) {
+    #[cfg(target_os = "android")]
+    {
+        let _ = std::fs::create_dir_all(dir);
+        crate::entry::push_android_open_url(format!("folder://{}", dir.display()));
+        return;
+    }
     if let Err(e) = folder::command(dir).and_then(|mut command| command.spawn()) {
         log::warn!("Horizon: could not open {}: {e}", dir.display());
     }

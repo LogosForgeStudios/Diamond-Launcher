@@ -777,8 +777,13 @@ impl Font {
                     let _ = std::thread::Builder::new()
                         .name("horizon-unihex".into())
                         .spawn(move || {
-                            let map = load_hex(&bg_root, bg_defaults.as_deref(), &bg_def);
-                            let _ = bg_cell.set(map);
+                            // Wait past initial launch/title startup so Unifont ZIP decompression
+                            // never contends with startup threads on low-core mobile CPUs.
+                            std::thread::sleep(std::time::Duration::from_secs(4));
+                            if bg_cell.get().is_none() {
+                                let map = load_hex(&bg_root, bg_defaults.as_deref(), &bg_def);
+                                let _ = bg_cell.set(map);
+                            }
                         });
                     Some(Provider::Unihex(Filter::of(p), p.clone(), cell))
                 }

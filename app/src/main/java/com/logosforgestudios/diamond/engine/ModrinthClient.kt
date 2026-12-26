@@ -253,6 +253,7 @@ object ModrinthClient {
         category: String? = null,
         worldsOnly: Boolean = false,
         limit: Int = 24,
+        offset: Int = 0,
     ): Result<List<ModrinthProjectHit>> = withContext(Dispatchers.IO) {
         runCatching {
             val trimmedQuery = query.trim()
@@ -274,7 +275,8 @@ object ModrinthClient {
             val facetsJson = "[${facetGroups.joinToString(",")}]"
             val encodedFacets = URLEncoder.encode(facetsJson, "UTF-8")
             val fetchLimit = if (worldsOnly) (limit * 2).coerceAtMost(50) else limit
-            val endpoint = "$BASE_URL/search?query=$encodedQuery&facets=$encodedFacets&limit=$fetchLimit&index=$sortIndex"
+            val safeOffset = offset.coerceAtLeast(0)
+            val endpoint = "$BASE_URL/search?query=$encodedQuery&facets=$encodedFacets&limit=$fetchLimit&offset=$safeOffset&index=$sortIndex"
             val body = httpGetText(endpoint)
             val root = JSONObject(body)
             val hits = root.optJSONArray("hits") ?: JSONArray()

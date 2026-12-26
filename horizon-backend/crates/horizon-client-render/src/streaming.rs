@@ -2113,7 +2113,7 @@ impl Streaming {
         candidates[..near_end].sort_unstable_by_key(|c| c.0);
         let room = (self.workers * 32).saturating_sub(self.meshing.len() + self.upload_backlog);
         let bg_cap = if cfg!(target_os = "android") {
-            (self.workers * 8).max(16)
+            (self.workers * 4).max(8)
         } else {
             usize::MAX
         };

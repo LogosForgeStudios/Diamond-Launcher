@@ -223,7 +223,7 @@ data class HorizonSettings(
     val presentMode: String = "vsync",
     val framePacing: String = "efficient",
     val resolutionScale: Int = 100,
-    val targetFps: Int = 0,
+    val targetFps: Int = 60,
     val gpuCulling: Boolean = false,
     val caveCulling: Boolean = true,
     val entityCulling: Boolean = true,
@@ -1543,7 +1543,7 @@ class HorizonEngine(context: Context) {
             ?: prefs.getInt("targetFps", -1).takeIf { it == 0 || it in 30..260 }
             ?: gMap["targetFps"]?.toIntOrNull()?.takeIf { it == 0 || it in 30..260 }
             ?: oMap["maxFps"]?.toIntOrNull()?.takeIf { it == 0 || it in 30..260 }
-            ?: 0
+            ?: 60
         val fpsVal = if (rawFps == 0 || rawFps >= 260) 0 else rawFps.coerceIn(30, 240)
 
         val renderDist = oMap["renderDistance"]?.toIntOrNull()?.coerceIn(2, 24)

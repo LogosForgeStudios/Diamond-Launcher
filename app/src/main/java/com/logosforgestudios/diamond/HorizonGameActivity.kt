@@ -2138,6 +2138,36 @@ class HorizonGameActivity : NativeActivity() {
         val rawUrl = HorizonNativeBridge.pollOpenUrl()?.trim() ?: return
         if (rawUrl.isEmpty()) return
         val lower = rawUrl.lowercase()
+        if (lower.startsWith("folder://")) {
+            val folderPath = rawUrl.removePrefix("folder://").trim()
+            if (folderPath.isNotEmpty()) {
+                val targetDir = java.io.File(folderPath)
+                runCatching { targetDir.mkdirs() }
+                val opened = runCatching {
+                    val docUri = com.logosforgestudios.diamond.storage.DiamondStorageProvider
+                        .buildDocumentUriForFile(this, targetDir)
+                    val viewDirIntent = Intent(Intent.ACTION_VIEW).apply {
+                        setDataAndType(docUri, android.provider.DocumentsContract.Document.MIME_TYPE_DIR)
+                        addFlags(
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                                Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                                Intent.FLAG_ACTIVITY_NEW_TASK,
+                        )
+                    }
+                    startActivity(viewDirIntent)
+                }.isSuccess
+                if (!opened) {
+                    runOnUiThread {
+                        android.widget.Toast.makeText(
+                            this,
+                            "Folder: ${targetDir.path}",
+                            android.widget.Toast.LENGTH_LONG,
+                        ).show()
+                    }
+                }
+            }
+            return
+        }
         if (!lower.startsWith("https://") && !lower.startsWith("http://")) return
         runCatching {
             val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(rawUrl)).apply {
@@ -2269,16 +2299,22 @@ class HorizonGameActivity : NativeActivity() {
         if (activityResumed && !isFinishing && !isDestroyed && (touchPopup == null || touchPopup?.isShowing != true)) {
             ensureTouchControlsPopup()
         }
-        val popup = touchPopup ?: return
-        if (!popup.isShowing) return
-        val decor = window?.decorView ?: return
-        val fullW = decor.width
-        val fullH = decor.height
-        if (fullW <= 0 || fullH <= 0) return
-        touchOverlay?.setFullScreenHeightPx(fullH)
-        val insets = providedInsets ?: ViewCompat.getRootWindowInsets(decor)
+        val decor = window?.decorView
+        val fullW = decor?.width ?: 0
+        val fullH = decor?.height ?: 0
+        val insets = providedInsets ?: decor?.let { ViewCompat.getRootWindowInsets(it) }
         val imeBottom = insets?.getInsets(WindowInsetsCompat.Type.ime())?.bottom ?: 0
         val imeActuallyVisible = imeActive && imeBottom > 0
+        val imePermille = if (imeActuallyVisible && fullH > 0) {
+            ((imeBottom.toLong() * 10000L) / fullH.toLong()).toInt().coerceIn(0, 10000)
+        } else {
+            0
+        }
+        HorizonNativeBridge.setImeInsetPermille(imePermille)
+        val popup = touchPopup ?: return
+        if (!popup.isShowing) return
+        if (fullW <= 0 || fullH <= 0) return
+        touchOverlay?.setFullScreenHeightPx(fullH)
         val minOverlayH = (80f * resources.displayMetrics.density).toInt().coerceAtLeast(1)
         val targetH = if (imeActuallyVisible && imeBottom < fullH - minOverlayH) (fullH - imeBottom) else fullH
         runCatching {

@@ -96,6 +96,8 @@ object HorizonNativeBridge {
 
     external fun nativeSetHardwareKeyboardConnected(connected: Boolean)
 
+    external fun nativeSetImeInsetPermille(permille: Int)
+
     external fun nativeSetHardwareMouseConnected(connected: Boolean)
 
     external fun nativeSetPointerConfig(styleId: Int, sizePercent: Int, opacityPercent: Int, colorRgb: Int)
@@ -241,6 +243,12 @@ object HorizonNativeBridge {
     fun setHardwareKeyboardConnected(connected: Boolean) {
         if (isNativeLoaded) {
             runCatching { nativeSetHardwareKeyboardConnected(connected) }
+        }
+    }
+
+    fun setImeInsetPermille(permille: Int) {
+        if (isNativeLoaded) {
+            runCatching { nativeSetImeInsetPermille(permille) }
         }
     }
 

@@ -230,6 +230,17 @@ pub fn is_android_hardware_keyboard() -> bool {
     ANDROID_HARDWARE_KEYBOARD.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+static ANDROID_IME_INSET_PERMILLE: std::sync::atomic::AtomicI32 =
+    std::sync::atomic::AtomicI32::new(0);
+
+pub fn set_android_ime_inset_permille(permille: i32) {
+    ANDROID_IME_INSET_PERMILLE.store(permille.clamp(0, 10_000), std::sync::atomic::Ordering::Relaxed);
+}
+
+pub fn android_ime_inset_permille() -> i32 {
+    ANDROID_IME_INSET_PERMILLE.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 static ANDROID_HARDWARE_MOUSE: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
 

@@ -38,9 +38,11 @@ object DiamondHubClient {
         sort: String = "popular",
         mcVersion: String? = null,
         limit: Int = 24,
+        offset: Int = 0,
     ): Result<List<ModrinthProjectHit>> = withContext(Dispatchers.IO) {
         runCatching {
-            val sb = StringBuilder("$API_BASE/projects?category=${URLEncoder.encode(category, "UTF-8")}&sort=${URLEncoder.encode(sort, "UTF-8")}&limit=$limit")
+            val safeOffset = offset.coerceAtLeast(0)
+            val sb = StringBuilder("$API_BASE/projects?category=${URLEncoder.encode(category, "UTF-8")}&sort=${URLEncoder.encode(sort, "UTF-8")}&limit=$limit&offset=$safeOffset")
             if (query.isNotBlank()) {
                 sb.append("&q=").append(URLEncoder.encode(query.trim(), "UTF-8"))
             }
