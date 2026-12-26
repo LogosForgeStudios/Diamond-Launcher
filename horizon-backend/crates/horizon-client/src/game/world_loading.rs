@@ -348,6 +348,11 @@ impl WorldLoader {
     ) -> Result<Self> {
         let handle = std::thread::Builder::new()
             .name("World initialization".into())
+            .stack_size(if cfg!(target_pointer_width = "32") {
+                4 * 1024 * 1024
+            } else {
+                16 * 1024 * 1024
+            })
             .spawn(move || {
                 request
                     .prepare(&res, &pack, &options, &settings, &upgrade)

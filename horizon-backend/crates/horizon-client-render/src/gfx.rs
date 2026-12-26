@@ -7707,6 +7707,11 @@ impl Renderer {
         // A pack is not the game's code: a panic building it turns the pack off (#3525).
         let thread = std::thread::Builder::new()
             .name("Shader pack".into())
+            .stack_size(if cfg!(target_pointer_width = "32") {
+                4 * 1024 * 1024
+            } else {
+                16 * 1024 * 1024
+            })
             .spawn(move || crate::crash::contain(build));
         match thread {
             Ok(thread) => {
