@@ -84,6 +84,12 @@ object CrashDetector {
                         token.contains("abort", ignoreCase = true) ||
                         token.contains("panic", ignoreCase = true) ||
                         token.contains("Error", ignoreCase = true) ||
+                        token.contains("failed", ignoreCase = true) ||
+                        token.contains("alloc", ignoreCase = true) ||
+                        token.contains("memory", ignoreCase = true) ||
+                        token.contains("assert", ignoreCase = true) ||
+                        token.contains("FORTIFY", ignoreCase = true) ||
+                        token.contains("CHECK", ignoreCase = false) ||
                         token.contains("horizon", ignoreCase = true) ||
                         token.contains("android_main", ignoreCase = true) ||
                         token.contains("wgpu", ignoreCase = true) ||
@@ -278,7 +284,7 @@ object CrashDetector {
             }
             val traceSnippet = runCatching {
                 candidate.traceInputStream?.use { input ->
-                    val buf = ByteArray(16384)
+                    val buf = ByteArray(65536)
                     var total = 0
                     while (total < buf.size) {
                         val n = input.read(buf, total, buf.size - total)

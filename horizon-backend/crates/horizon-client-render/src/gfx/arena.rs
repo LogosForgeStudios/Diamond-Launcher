@@ -777,6 +777,13 @@ pub fn free_later<T: Send + 'static>(items: Vec<T>) {
     if items.is_empty() {
         return;
     }
+    // On Android (especially Mali Vulkan drivers), GRAVE_FRAMES has already elapsed
+    // before items reach free_later; dropping them on the render thread avoids
+    // detached thread storms and concurrent driver memory-purge races on world exit.
+    if cfg!(target_os = "android") {
+        drop(items);
+        return;
+    }
     let _ = std::thread::Builder::new()
         .name("Buffer freeing".into())
         .spawn(move || drop(items));

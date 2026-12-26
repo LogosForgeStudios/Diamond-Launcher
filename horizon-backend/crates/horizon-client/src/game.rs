@@ -8047,6 +8047,7 @@ impl Game<'_> {
         // Clear sync data (registries, dialog tags) so dialogs don't leak
         // between worlds.
         lan::forget_sync_data();
+        horizon_threads::release_free_memory();
         self.title = Some(
             Title::new(
                 std::env::current_dir()?.join("saves"),

@@ -947,8 +947,9 @@ impl Game<'_> {
                         window.request_redraw();
                     }
                     // Yield between polls even when disk I/O is slow.
+                    let poll_ms = if cfg!(target_os = "android") { 16 } else { 4 };
                     event_loop.set_control_flow(ControlFlow::WaitUntil(
-                        Instant::now() + Duration::from_millis(4),
+                        Instant::now() + Duration::from_millis(poll_ms),
                     ));
                 }
                 Err(error) => {

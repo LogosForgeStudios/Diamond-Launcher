@@ -109,6 +109,7 @@ fn contained_panic(info: &std::panic::PanicHookInfo) -> bool {
             .collect::<Vec<_>>()
             .join("\n")
     );
+    log::logger().flush();
     CAUGHT.with(|c| *c.borrow_mut() = Some(message));
     true
 }
@@ -611,13 +612,21 @@ pub fn install(home: PathBuf, side: &'static str) {
         default(info);
         let summary_dir = home.join("crash-reports");
         let _ = std::fs::create_dir_all(&summary_dir);
-        let summary_text = format!(
-            "Thread: {}\nError: {}\nLocation: {}\nBacktrace:\n{}",
+        let header = format!(
+            "Thread: {}\nError: {}\nLocation: {}",
             thread_name(side),
             panic_message(info),
             info.location()
                 .map(|l| format!("{}:{}:{}", l.file(), l.line(), l.column()))
                 .unwrap_or_else(|| "unknown".into()),
+        );
+        // Write summary before capturing a backtrace so Android still gets the panic
+        // message even if unwinding fails on a custom stack or under memory pressure.
+        let _ = std::fs::write(summary_dir.join("last_crash_summary.txt"), &header);
+        log::error!("Horizon panic: {header}");
+        log::logger().flush();
+        let summary_text = format!(
+            "{header}\nBacktrace:\n{}",
             std::backtrace::Backtrace::force_capture()
         );
         let _ = std::fs::write(summary_dir.join("last_crash_summary.txt"), &summary_text);
