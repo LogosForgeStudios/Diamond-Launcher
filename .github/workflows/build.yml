@@ -180,11 +180,52 @@ jobs:
         if: always()
         run: rm -f /tmp/diamond_launcher.jks
 
-      - name: Upload All-ABI Release APKs Artifact
+      - name: Upload arm64-v8a APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: diamond-launcher-all-abi-apks
-          path: release_assets/*
+          name: diamond-launcher-arm64-v8a
+          path: release_assets/*-arm64-v8a.apk
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Upload armeabi-v7a APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: diamond-launcher-armeabi-v7a
+          path: release_assets/*-armeabi-v7a.apk
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Upload x86_64 APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: diamond-launcher-x86_64
+          path: release_assets/*-x86_64.apk
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Upload x86 APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: diamond-launcher-x86
+          path: release_assets/*-x86.apk
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Upload Universal APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: diamond-launcher-universal
+          path: release_assets/*-universal.apk
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Upload SHA256SUMS Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: diamond-launcher-checksums
+          path: release_assets/SHA256SUMS.txt
+          if-no-files-found: ignore
           retention-days: 14
 
   release:
@@ -199,10 +240,11 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Download Signed APKs Artifact
+      - name: Download Signed APKs Artifacts
         uses: actions/download-artifact@v4
         with:
-          name: diamond-launcher-all-abi-apks
+          pattern: diamond-launcher-*
+          merge-multiple: true
           path: release_assets
 
       - name: Publish Signed All-ABI APKs & Changelog to GitHub Release
