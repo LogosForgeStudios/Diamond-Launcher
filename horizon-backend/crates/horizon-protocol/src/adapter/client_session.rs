@@ -818,6 +818,10 @@ fn renumber(ids: &Ids, p: &mut play::Clientbound) -> Option<()> {
             e.effect = ids.mob_effect.down(e.effect)?;
             Some(())
         }
+        play::Clientbound::OpenScreen(s) => {
+            s.menu = ids.menu.down(s.menu)?;
+            Some(())
+        }
         play::Clientbound::UpdateAttributes(a) => {
             a.values.retain_mut(|v| {
                 ids.attribute

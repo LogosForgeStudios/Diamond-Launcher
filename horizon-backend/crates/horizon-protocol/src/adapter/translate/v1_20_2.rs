@@ -38,17 +38,6 @@ pub(super) fn clientbound(
         session.legacy_resource_packs.lock().unwrap().requested = true;
         return Ok(Some(w.data));
     }
-    if state == State::Play && id == packet_ids::play::clientbound::OPEN_SCREEN {
-        let mut screen = play::OpenScreen::read(&mut r)?;
-        finish(&r)?;
-        screen.menu = session
-            .version
-            .ids()
-            .and_then(|ids| ids.menu.up(screen.menu))
-            .ok_or_else(|| crate::Error::new("unknown legacy menu type"))?;
-        play::OpenScreen::write(&screen, &mut w);
-        return Ok(Some(w.data));
-    }
     if state != State::Play || id != packet_ids::play::clientbound::SET_OBJECTIVE {
         return Ok(None);
     }
@@ -653,6 +642,6 @@ mod tests {
             },
             &mut invalid,
         );
-        assert!(clientbound(&old_session, State::Play, cb::OPEN_SCREEN, &invalid.data).is_err());
+        assert!(super::super::clientbound(&old_session, State::Play, cb::OPEN_SCREEN, &invalid.data).is_err());
     }
 }

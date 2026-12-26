@@ -373,6 +373,23 @@ pub fn clientbound(
             }
             strip_id(p.encode())
         }
+        (State::Play, cb::OPEN_SCREEN) if !matches!(ids.menu, ids::Remap::Same) => {
+            let mut r = Reader::new(payload);
+            let mut screen = play::OpenScreen::read(&mut r)?;
+            if r.remaining() != 0 {
+                return Err(crate::Error::new("trailing legacy packet bytes"));
+            }
+            screen.menu = match ids.menu.up(screen.menu) {
+                Some(menu) => menu,
+                None if session.version.at_most(ServerVersion::V1_20_2) => {
+                    return Err(crate::Error::new("unknown legacy menu type"));
+                }
+                None => -1,
+            };
+            let mut w = Writer::new();
+            play::OpenScreen::write(&screen, &mut w);
+            w.data
+        }
         (State::Play, cb::UPDATE_ATTRIBUTES) => {
             let mut p = decode_play(ids, id, payload)?;
             if let play::Clientbound::UpdateAttributes(a) = &mut p {

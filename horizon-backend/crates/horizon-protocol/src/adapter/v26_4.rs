@@ -83,3 +83,58 @@ pub fn serverbound(state: State) -> &'static [Option<u8>] {
         State::Play => PLAY_SERVERBOUND,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::{
+        State,
+        adapter::{ServerVersion, session::Session, translate},
+        buf::{Codec, Reader, Writer},
+        ids::play::clientbound as cb,
+        packets::play,
+    };
+
+    #[test]
+    fn open_screen_remaps_26_4_menu_ids_to_pinned() {
+        let session = Session::new(ServerVersion::V26_4);
+        // 0..=7 unchanged (chests, dispenser, crafter); 9..=25 shifted down by 1 (anvil..stonecutter);
+        // 8 is 26.4-only and maps to -1 so the client closes it gracefully instead of misrouting.
+        let cases: &[(i32, i32)] = &[
+            (0, 0),   // generic_9x1
+            (5, 5),   // generic_9x6 (large chest)
+            (7, 7),   // crafter_3x3
+            (8, -1),  // 26.4-only menu (unmapped in pinned 26.3)
+            (9, 8),   // anvil
+            (10, 9),  // beacon
+            (11, 10), // blast_furnace
+            (12, 11), // brewing_stand
+            (13, 12), // crafting
+            (14, 13), // enchantment
+            (15, 14), // furnace
+            (25, 24), // stonecutter
+        ];
+        for &(wire_menu, expected_pinned) in cases {
+            let mut w = Writer::new();
+            play::OpenScreen::write(
+                &play::OpenScreen {
+                    container: 3,
+                    menu: wire_menu,
+                    title: horizon_world::nbt::Tag::String("Test".into()),
+                },
+                &mut w,
+            );
+            let (out_id, out_body) =
+                translate::clientbound(&session, State::Play, cb::OPEN_SCREEN, &w.data)
+                    .unwrap()
+                    .unwrap();
+            assert_eq!(out_id, cb::OPEN_SCREEN);
+            let body = out_body.expect("OpenScreen must be remapped for 26.4");
+            let decoded = play::OpenScreen::read(&mut Reader::new(&body)).unwrap();
+            assert_eq!(decoded.container, 3);
+            assert_eq!(
+                decoded.menu, expected_pinned,
+                "26.4 menu id {wire_menu} should map to pinned {expected_pinned}"
+            );
+        }
+    }
+}
