@@ -13,6 +13,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -27,7 +28,16 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
+import java.net.InetAddress
+import java.net.Socket
 import java.net.URL
+import java.net.URLEncoder
+import java.net.UnknownHostException
+import javax.net.ssl.HostnameVerifier
+import javax.net.ssl.HttpsURLConnection
+import javax.net.ssl.SNIHostName
+import javax.net.ssl.SSLSocket
+import javax.net.ssl.SSLSocketFactory
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.util.Locale
@@ -2956,48 +2966,49 @@ class HorizonEngine(context: Context) {
                                 var attempts = 0
                                 var success = false
                                 var lastErr: Exception? = null
+                                var useDohForAttempt = false
 
-                                while (attempts < 3 && !success && !cancelDownloadFlag.get()) {
+                                while (attempts < 5 && !success && !cancelDownloadFlag.get()) {
                                     attempts++
                                     var attemptBytes = 0L
+                                    var conn: HttpURLConnection? = null
                                     try {
                                         val netStartNs = System.nanoTime()
-                                        val conn = (URL(item.url).openConnection() as HttpURLConnection).apply {
-                                            connectTimeout = 10000
-                                            readTimeout = 20000
-                                            setRequestProperty("User-Agent", "horizon-launcher/0.2.0")
-                                        }
+                                        conn = openResilientConnection(
+                                            urlString = item.url,
+                                            connectTimeoutMs = 12000,
+                                            readTimeoutMs = 25000,
+                                            forceDoh = useDohForAttempt,
+                                        )
                                         if (conn.responseCode !in 200..299) {
+                                            val code = conn.responseCode
+                                            runCatching { conn.errorStream?.close() }
                                             conn.disconnect()
-                                            throw IllegalStateException("HTTP ${conn.responseCode} for ${item.label}")
+                                            throw IllegalStateException("HTTP $code for ${item.label}")
                                         }
                                         var diskWriteNs = 0L
-                                        try {
-                                            BufferedInputStream(conn.inputStream, bufferSize).use { input ->
-                                                BufferedOutputStream(FileOutputStream(tmpFile), bufferSize).use { output ->
-                                                    while (true) {
-                                                        currentCoroutineContext().ensureActive()
-                                                        val read = input.read(buffer)
-                                                        if (read <= 0) break
-                                                        val w0 = System.nanoTime()
-                                                        output.write(buffer, 0, read)
-                                                        diskWriteNs += (System.nanoTime() - w0)
-                                                        attemptBytes += read
-                                                        downloadedBytesAtom.addAndGet(read.toLong())
-                                                        val elapsedNet = max((System.nanoTime() - netStartNs) / 1_000_000_000f, 0.002f)
-                                                        val streamedMib = attemptBytes.toFloat() / (1024f * 1024f)
-                                                        if (streamedMib > 0.01f) {
-                                                            latestNetSpeedBits.set((streamedMib / elapsedNet).toRawBits().toLong())
-                                                        }
-                                                        emitLiveProgress(item.label, force = false)
+                                        BufferedInputStream(conn.inputStream, bufferSize).use { input ->
+                                            BufferedOutputStream(FileOutputStream(tmpFile), bufferSize).use { output ->
+                                                while (true) {
+                                                    currentCoroutineContext().ensureActive()
+                                                    val read = input.read(buffer)
+                                                    if (read <= 0) break
+                                                    val w0 = System.nanoTime()
+                                                    output.write(buffer, 0, read)
+                                                    diskWriteNs += (System.nanoTime() - w0)
+                                                    attemptBytes += read
+                                                    downloadedBytesAtom.addAndGet(read.toLong())
+                                                    val elapsedNet = max((System.nanoTime() - netStartNs) / 1_000_000_000f, 0.002f)
+                                                    val streamedMib = attemptBytes.toFloat() / (1024f * 1024f)
+                                                    if (streamedMib > 0.01f) {
+                                                        latestNetSpeedBits.set((streamedMib / elapsedNet).toRawBits().toLong())
                                                     }
-                                                    val f0 = System.nanoTime()
-                                                    output.flush()
-                                                    diskWriteNs += (System.nanoTime() - f0)
+                                                    emitLiveProgress(item.label, force = false)
                                                 }
+                                                val f0 = System.nanoTime()
+                                                output.flush()
+                                                diskWriteNs += (System.nanoTime() - f0)
                                             }
-                                        } finally {
-                                            conn.disconnect()
                                         }
 
                                         if (item.expectedSha1.isNotEmpty()) {
@@ -3027,11 +3038,31 @@ class HorizonEngine(context: Context) {
                                         }
                                         success = true
                                     } catch (e: Exception) {
+                                        runCatching { conn?.disconnect() }
                                         if (attemptBytes > 0L) {
                                             downloadedBytesAtom.addAndGet(-attemptBytes)
                                         }
                                         lastErr = e
                                         tmpFile.delete()
+                                        val host = runCatching { URL(item.url).host }.getOrNull().orEmpty()
+                                        if (isDnsResolutionError(e)) {
+                                            if (host.isNotEmpty()) {
+                                                if (useDohForAttempt) dohHostCache.remove(host)
+                                                dohForcedHosts.add(host)
+                                            }
+                                            useDohForAttempt = true
+                                        } else if (useDohForAttempt && host.isNotEmpty()) {
+                                            dohHostCache.remove(host)
+                                        }
+                                        if (attempts < 5 && !cancelDownloadFlag.get()) {
+                                            val backoffMs = when (attempts) {
+                                                1 -> 350L
+                                                2 -> 900L
+                                                3 -> 1800L
+                                                else -> 3200L
+                                            }
+                                            delay(backoffMs)
+                                        }
                                     }
                                 }
                                 if (!success && !cancelDownloadFlag.get()) {
@@ -3765,20 +3796,165 @@ class HorizonEngine(context: Context) {
         return allow
     }
 
-    private fun fetchUrlBytes(urlString: String, timeoutMs: Int): ByteArray {
-        val conn = (URL(urlString).openConnection() as HttpURLConnection).apply {
-            connectTimeout = timeoutMs
-            readTimeout = timeoutMs
-            setRequestProperty("User-Agent", "horizon-launcher/0.2.0")
-        }
-        try {
-            if (conn.responseCode !in 200..299) {
-                throw IllegalStateException("HTTP ${conn.responseCode} fetching $urlString")
+    private fun isDnsResolutionError(t: Throwable?): Boolean {
+        var cur: Throwable? = t
+        var depth = 0
+        while (cur != null && depth < 6) {
+            if (cur is UnknownHostException) return true
+            val msg = cur.message.orEmpty()
+            if (msg.contains("Unable to resolve host", ignoreCase = true) ||
+                msg.contains("No address associated with hostname", ignoreCase = true)
+            ) {
+                return true
             }
-            return conn.inputStream.use { it.readBytes() }
-        } finally {
-            conn.disconnect()
+            cur = cur.cause
+            depth++
         }
+        return false
+    }
+
+    private fun resolveHostViaDoh(host: String): String? {
+        dohHostCache[host]?.let { return it }
+        val encoded = URLEncoder.encode(host, "UTF-8")
+        val endpoints = listOf(
+            "https://1.1.1.1/dns-query?name=$encoded&type=A",
+            "https://8.8.8.8/resolve?name=$encoded&type=A",
+        )
+        for (endpoint in endpoints) {
+            var conn: HttpURLConnection? = null
+            try {
+                conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 6000
+                    readTimeout = 6000
+                    setRequestProperty("Accept", "application/dns-json")
+                    setRequestProperty("User-Agent", "horizon-launcher/0.2.0")
+                }
+                if (conn.responseCode !in 200..299) {
+                    conn.disconnect()
+                    continue
+                }
+                val body = conn.inputStream.use { it.readBytes().toString(StandardCharsets.UTF_8) }
+                val answers = JSONObject(body).optJSONArray("Answer") ?: continue
+                for (i in 0 until answers.length()) {
+                    val rec = answers.optJSONObject(i) ?: continue
+                    if (rec.optInt("type", -1) == 1) {
+                        val ip = rec.optString("data", "").trim()
+                        if (ip.matches(Regex("^\\d{1,3}(\\.\\d{1,3}){3}$"))) {
+                            dohHostCache[host] = ip
+                            return ip
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+                runCatching { conn?.disconnect() }
+            }
+        }
+        return null
+    }
+
+    private class SniSSLSocketFactory(
+        private val delegate: SSLSocketFactory,
+        private val sniHost: String,
+    ) : SSLSocketFactory() {
+        private fun applySni(socket: Socket): Socket {
+            if (socket is SSLSocket) {
+                val params = socket.sslParameters
+                params.serverNames = listOf(SNIHostName(sniHost))
+                socket.sslParameters = params
+            }
+            return socket
+        }
+
+        override fun getDefaultCipherSuites(): Array<String> = delegate.defaultCipherSuites
+        override fun getSupportedCipherSuites(): Array<String> = delegate.supportedCipherSuites
+        override fun createSocket(s: Socket, host: String, port: Int, autoClose: Boolean): Socket =
+            applySni(delegate.createSocket(s, sniHost, port, autoClose))
+        override fun createSocket(host: String, port: Int): Socket =
+            applySni(delegate.createSocket(host, port))
+        override fun createSocket(host: String, port: Int, localHost: InetAddress, localPort: Int): Socket =
+            applySni(delegate.createSocket(host, port, localHost, localPort))
+        override fun createSocket(host: InetAddress, port: Int): Socket =
+            applySni(delegate.createSocket(host, port))
+        override fun createSocket(address: InetAddress, port: Int, localAddress: InetAddress, localPort: Int): Socket =
+            applySni(delegate.createSocket(address, port, localAddress, localPort))
+    }
+
+    private fun openResilientConnection(
+        urlString: String,
+        connectTimeoutMs: Int,
+        readTimeoutMs: Int,
+        forceDoh: Boolean = false,
+    ): HttpURLConnection {
+        val parsed = URL(urlString)
+        val originalHost = parsed.host
+        val shouldUseDoh = (forceDoh || dohForcedHosts.contains(originalHost)) &&
+            originalHost.isNotEmpty() &&
+            !originalHost.matches(Regex("^\\d{1,3}(\\.\\d{1,3}){3}$"))
+        val resolvedIp = if (shouldUseDoh) resolveHostViaDoh(originalHost) else null
+        val targetUrl = if (resolvedIp != null) {
+            URL(parsed.protocol, resolvedIp, parsed.port, parsed.file)
+        } else {
+            parsed
+        }
+        val conn = (targetUrl.openConnection() as HttpURLConnection).apply {
+            connectTimeout = connectTimeoutMs
+            readTimeout = readTimeoutMs
+            setRequestProperty("User-Agent", "horizon-launcher/0.2.0")
+            setRequestProperty("Connection", "keep-alive")
+            if (resolvedIp != null) {
+                setRequestProperty("Host", originalHost)
+                if (this is HttpsURLConnection) {
+                    sslSocketFactory = SniSSLSocketFactory(
+                        HttpsURLConnection.getDefaultSSLSocketFactory(),
+                        originalHost,
+                    )
+                    hostnameVerifier = HostnameVerifier { _, session ->
+                        HttpsURLConnection.getDefaultHostnameVerifier().verify(originalHost, session)
+                    }
+                }
+            }
+        }
+        return conn
+    }
+
+    private fun fetchUrlBytes(urlString: String, timeoutMs: Int): ByteArray {
+        var lastErr: Exception? = null
+        var useDoh = false
+        val host = runCatching { URL(urlString).host }.getOrNull().orEmpty()
+        for (attempt in 1..5) {
+            var conn: HttpURLConnection? = null
+            try {
+                conn = openResilientConnection(
+                    urlString = urlString,
+                    connectTimeoutMs = timeoutMs,
+                    readTimeoutMs = timeoutMs,
+                    forceDoh = useDoh,
+                )
+                if (conn.responseCode !in 200..299) {
+                    val code = conn.responseCode
+                    runCatching { conn.errorStream?.close() }
+                    conn.disconnect()
+                    throw IllegalStateException("HTTP $code fetching $urlString")
+                }
+                return conn.inputStream.use { it.readBytes() }
+            } catch (e: Exception) {
+                runCatching { conn?.disconnect() }
+                lastErr = e
+                if (isDnsResolutionError(e)) {
+                    if (host.isNotEmpty()) {
+                        if (useDoh) dohHostCache.remove(host)
+                        dohForcedHosts.add(host)
+                    }
+                    useDoh = true
+                } else if (useDoh && host.isNotEmpty()) {
+                    dohHostCache.remove(host)
+                }
+                if (attempt < 5) {
+                    runCatching { Thread.sleep(attempt * 450L) }
+                }
+            }
+        }
+        throw lastErr ?: IllegalStateException("Failed fetching $urlString")
     }
 
     private fun computeSha1Hex(file: File): String {
@@ -4062,6 +4238,8 @@ class HorizonEngine(context: Context) {
         private val sharedPacksCache = ConcurrentHashMap<PackKind, List<ManagedPackItem>>()
         private val sharedPacksFingerprintCache = ConcurrentHashMap<PackKind, String>()
         private val sharedNoIconCache: MutableSet<String> = ConcurrentHashMap.newKeySet()
+        private val dohHostCache = ConcurrentHashMap<String, String>()
+        private val dohForcedHosts = ConcurrentHashMap.newKeySet<String>()
         private val sharedSaveExecutor = Executors.newSingleThreadExecutor { r ->
             Thread(r, "DiamondEngineIO").apply { isDaemon = true }
         }
