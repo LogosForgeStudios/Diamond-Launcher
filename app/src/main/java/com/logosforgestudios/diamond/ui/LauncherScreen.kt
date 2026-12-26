@@ -8060,11 +8060,11 @@ private fun SettingsTabContent(
                                     )
                                 }
                                 Slider(
-                                    value = settings.simulationDistance.toFloat(),
+                                    value = settings.simulationDistance.toFloat().coerceIn(2f, 16f),
                                     onValueChange = {
-                                        onUpdateSettings(settings.copy(simulationDistance = it.roundToInt().coerceIn(5, 16)))
+                                        onUpdateSettings(settings.copy(simulationDistance = it.roundToInt().coerceIn(2, 16)))
                                     },
-                                    valueRange = 5f..16f,
+                                    valueRange = 2f..16f,
                                 )
 
                                 Row(

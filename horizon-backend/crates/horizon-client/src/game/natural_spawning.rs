@@ -797,7 +797,7 @@ impl<'a> Game<'a> {
         // Recomputed each pass: a chunk's ticket level and entity loading change without the
         // players moving or the chunk count changing.
         scratch.collect(players, |(cx, cz)| {
-            levels.loaded_ticking(cx, cz) && super::ticking_chunk(&self.world, cx, cz)
+            levels.entity_ticking(cx, cz) && super::ticking_chunk(&self.world, cx, cz)
         })
     }
     /// The tick's spawning phases in `ServerLevel.tick`'s order: the raids
@@ -886,9 +886,13 @@ impl<'a> Game<'a> {
                 }));
             let spawn_players = std::mem::take(&mut scratch.spawn_players);
             laps.lap("sn_materialize");
-            let levels = self.tickets.levels();
-            let mut state = SpawnState::new(&level, spawnable, spawn_players, counted, |cx, cz| {
-                self.world.chunks.contains_key(&(cx, cz)) && levels.entity_ticking(cx, cz)
+            let effective_spawnable = if cfg!(target_os = "android") {
+                spawnable.min((scratch.candidates.len() as i32).max(60))
+            } else {
+                spawnable
+            };
+            let mut state = SpawnState::new(&level, effective_spawnable, spawn_players, counted, |cx, cz| {
+                self.world.chunks.contains_key(&(cx, cz))
             });
             laps.lap("sn_state");
             last_state = state.counts();

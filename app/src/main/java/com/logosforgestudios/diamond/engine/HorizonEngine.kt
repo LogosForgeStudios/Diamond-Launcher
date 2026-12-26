@@ -1550,9 +1550,9 @@ class HorizonEngine(context: Context) {
             ?: json?.optInt("renderDistance", -1)?.takeIf { it in 2..24 }
             ?: prefs.getInt("renderDistance", defaultRenderDist)
 
-        val simDist = oMap["simulationDistance"]?.toIntOrNull()?.coerceIn(5, 16)
-            ?: json?.optInt("simulationDistance", -1)?.takeIf { it in 5..16 }
-            ?: prefs.getInt("simulationDistance", 5)
+        val simDist = oMap["simulationDistance"]?.toIntOrNull()?.coerceIn(2, 16)
+            ?: json?.optInt("simulationDistance", -1)?.takeIf { it in 2..16 }
+            ?: prefs.getInt("simulationDistance", 5).coerceIn(2, 16)
 
         val lodDist = gMap["lodDistance"]?.toIntOrNull()?.coerceIn(0, 128)
             ?: json?.optInt("lodDistance", -1)?.takeIf { it in 0..128 }
@@ -1851,7 +1851,7 @@ class HorizonEngine(context: Context) {
         existingOptions["enableVsync"] = (settings.presentMode == "vsync").toString()
         existingOptions["fullscreen"] = "true"
         existingOptions["renderDistance"] = settings.renderDistance.coerceIn(2, 24).toString()
-        existingOptions["simulationDistance"] = settings.simulationDistance.coerceIn(5, 16).toString()
+        existingOptions["simulationDistance"] = settings.simulationDistance.coerceIn(2, 16).toString()
         if (!existingOptions.containsKey("menuBackgroundBlurriness")) {
             existingOptions["menuBackgroundBlurriness"] = "0"
         }
