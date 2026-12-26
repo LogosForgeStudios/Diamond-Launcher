@@ -27,15 +27,21 @@ import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.io.InputStream
+import java.io.OutputStream
 import java.net.HttpURLConnection
 import java.net.InetAddress
 import java.net.Socket
+import java.net.SocketAddress
 import java.net.URL
 import java.net.URLEncoder
 import java.net.UnknownHostException
+import javax.net.ssl.HandshakeCompletedListener
 import javax.net.ssl.HostnameVerifier
 import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.SNIHostName
+import javax.net.ssl.SSLParameters
+import javax.net.ssl.SSLSession
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.SSLSocketFactory
 import java.nio.charset.StandardCharsets
@@ -3852,31 +3858,128 @@ class HorizonEngine(context: Context) {
         return null
     }
 
+    private class SniForcedSSLSocket(
+        private val delegate: SSLSocket,
+        private val sniHost: String,
+    ) : SSLSocket() {
+        private fun enforceSni() {
+            runCatching {
+                delegate.javaClass.getMethod("setHostname", String::class.java).invoke(delegate, sniHost)
+            }
+            runCatching {
+                val params = delegate.sslParameters
+                params.serverNames = listOf(SNIHostName(sniHost))
+                delegate.sslParameters = params
+            }
+        }
+
+        init {
+            enforceSni()
+        }
+
+        // Intercept Android OkHttp's Platform.configureTlsExtensions(socket, ip, ...)
+        @Suppress("unused")
+        fun setHostname(@Suppress("UNUSED_PARAMETER") hostname: String?) {
+            enforceSni()
+        }
+
+        override fun startHandshake() {
+            enforceSni()
+            delegate.startHandshake()
+        }
+
+        override fun getSession(): SSLSession {
+            enforceSni()
+            return delegate.session
+        }
+
+        override fun getHandshakeSession(): SSLSession? = delegate.handshakeSession
+        override fun getSSLParameters(): SSLParameters = delegate.sslParameters
+        override fun setSSLParameters(params: SSLParameters?) {
+            if (params != null) {
+                runCatching { params.serverNames = listOf(SNIHostName(sniHost)) }
+                delegate.sslParameters = params
+            }
+            enforceSni()
+        }
+
+        override fun getSupportedCipherSuites(): Array<String> = delegate.supportedCipherSuites
+        override fun getEnabledCipherSuites(): Array<String> = delegate.enabledCipherSuites
+        override fun setEnabledCipherSuites(suites: Array<String>?) {
+            delegate.enabledCipherSuites = suites
+        }
+        override fun getSupportedProtocols(): Array<String> = delegate.supportedProtocols
+        override fun getEnabledProtocols(): Array<String> = delegate.enabledProtocols
+        override fun setEnabledProtocols(protocols: Array<String>?) {
+            delegate.enabledProtocols = protocols
+        }
+        override fun addHandshakeCompletedListener(listener: HandshakeCompletedListener?) {
+            delegate.addHandshakeCompletedListener(listener)
+        }
+        override fun removeHandshakeCompletedListener(listener: HandshakeCompletedListener?) {
+            delegate.removeHandshakeCompletedListener(listener)
+        }
+        override fun setUseClientMode(mode: Boolean) { delegate.useClientMode = mode }
+        override fun getUseClientMode(): Boolean = delegate.useClientMode
+        override fun setNeedClientAuth(need: Boolean) { delegate.needClientAuth = need }
+        override fun getNeedClientAuth(): Boolean = delegate.needClientAuth
+        override fun setWantClientAuth(want: Boolean) { delegate.wantClientAuth = want }
+        override fun getWantClientAuth(): Boolean = delegate.wantClientAuth
+        override fun setEnableSessionCreation(flag: Boolean) { delegate.enableSessionCreation = flag }
+        override fun getEnableSessionCreation(): Boolean = delegate.enableSessionCreation
+
+        override fun getInputStream(): InputStream = delegate.inputStream
+        override fun getOutputStream(): OutputStream = delegate.outputStream
+        override fun close() = delegate.close()
+        override fun isClosed(): Boolean = delegate.isClosed
+        override fun isConnected(): Boolean = delegate.isConnected
+        override fun isBound(): Boolean = delegate.isBound
+        override fun isInputShutdown(): Boolean = delegate.isInputShutdown
+        override fun isOutputShutdown(): Boolean = delegate.isOutputShutdown
+        override fun shutdownInput() = delegate.shutdownInput()
+        override fun shutdownOutput() = delegate.shutdownOutput()
+        override fun connect(endpoint: SocketAddress?) = delegate.connect(endpoint)
+        override fun connect(endpoint: SocketAddress?, timeout: Int) = delegate.connect(endpoint, timeout)
+        override fun bind(bindpoint: SocketAddress?) = delegate.bind(bindpoint)
+        override fun getInetAddress(): InetAddress? = delegate.inetAddress
+        override fun getLocalAddress(): InetAddress = delegate.localAddress
+        override fun getPort(): Int = delegate.port
+        override fun getLocalPort(): Int = delegate.localPort
+        override fun getRemoteSocketAddress(): SocketAddress? = delegate.remoteSocketAddress
+        override fun getLocalSocketAddress(): SocketAddress? = delegate.localSocketAddress
+        override fun setSoTimeout(timeout: Int) { delegate.soTimeout = timeout }
+        override fun getSoTimeout(): Int = delegate.soTimeout
+        override fun setTcpNoDelay(on: Boolean) { delegate.tcpNoDelay = on }
+        override fun getTcpNoDelay(): Boolean = delegate.tcpNoDelay
+        override fun setKeepAlive(on: Boolean) { delegate.keepAlive = on }
+        override fun getKeepAlive(): Boolean = delegate.keepAlive
+        override fun setSendBufferSize(size: Int) { delegate.sendBufferSize = size }
+        override fun getSendBufferSize(): Int = delegate.sendBufferSize
+        override fun setReceiveBufferSize(size: Int) { delegate.receiveBufferSize = size }
+        override fun getReceiveBufferSize(): Int = delegate.receiveBufferSize
+        override fun setSoLinger(on: Boolean, linger: Int) = delegate.setSoLinger(on, linger)
+        override fun getSoLinger(): Int = delegate.soLinger
+    }
+
     private class SniSSLSocketFactory(
         private val delegate: SSLSocketFactory,
         private val sniHost: String,
     ) : SSLSocketFactory() {
-        private fun applySni(socket: Socket): Socket {
-            if (socket is SSLSocket) {
-                val params = socket.sslParameters
-                params.serverNames = listOf(SNIHostName(sniHost))
-                socket.sslParameters = params
-            }
-            return socket
-        }
+        private fun wrapSni(socket: Socket): Socket =
+            if (socket is SSLSocket) SniForcedSSLSocket(socket, sniHost) else socket
 
         override fun getDefaultCipherSuites(): Array<String> = delegate.defaultCipherSuites
         override fun getSupportedCipherSuites(): Array<String> = delegate.supportedCipherSuites
         override fun createSocket(s: Socket, host: String, port: Int, autoClose: Boolean): Socket =
-            applySni(delegate.createSocket(s, sniHost, port, autoClose))
+            wrapSni(delegate.createSocket(s, sniHost, port, autoClose))
         override fun createSocket(host: String, port: Int): Socket =
-            applySni(delegate.createSocket(host, port))
+            wrapSni(delegate.createSocket(host, port))
         override fun createSocket(host: String, port: Int, localHost: InetAddress, localPort: Int): Socket =
-            applySni(delegate.createSocket(host, port, localHost, localPort))
+            wrapSni(delegate.createSocket(host, port, localHost, localPort))
         override fun createSocket(host: InetAddress, port: Int): Socket =
-            applySni(delegate.createSocket(host, port))
+            wrapSni(delegate.createSocket(host, port))
         override fun createSocket(address: InetAddress, port: Int, localAddress: InetAddress, localPort: Int): Socket =
-            applySni(delegate.createSocket(address, port, localAddress, localPort))
+            wrapSni(delegate.createSocket(address, port, localAddress, localPort))
     }
 
     private fun openResilientConnection(

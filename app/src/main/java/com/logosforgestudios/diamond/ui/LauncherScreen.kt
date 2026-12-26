@@ -64,6 +64,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.verticalScroll
@@ -606,7 +607,7 @@ fun LauncherScreen(openControlEditorTrigger: Int = 0) {
         }
         launch(Dispatchers.IO) {
             delay(1500L)
-            ModrinthClient.searchProjects("", "shader", limit = 16).onSuccess { hits ->
+            ModrinthClient.searchProjects("", "shader", limit = 24).onSuccess { hits ->
                 withContext(Dispatchers.Main) { preloadedShaders = hits }
                 hits.take(6).forEach { h ->
                     h.iconUrl?.let { RemoteImageCache.loadRemote(it, maxDimPx = 128) }
@@ -9917,9 +9918,16 @@ private fun DiscoverBrowserTabContent(
         )
     }
 
+    val listState = rememberLazyListState()
+    LaunchedEffect(currentPage) {
+        listState.scrollToItem(0)
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(vertical = 4.dp),
+        contentPadding = PaddingValues(top = 4.dp, bottom = 78.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item(key = "discover_provider_bar", contentType = "provider_bar") {
@@ -10268,49 +10276,61 @@ private fun DiscoverBrowserTabContent(
                     },
                 )
             }
-            item(key = "discover_pagination_bar", contentType = "pagination") {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 6.dp, bottom = 14.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
+        }
+    }
+    if (hits.isNotEmpty() || currentPage > 1) {
+        Surface(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            shape = RoundedCornerShape(24.dp),
+            color = GothicObsidian.copy(alpha = 0.94f),
+            border = BorderStroke(1.dp, GothicBorder),
+            shadowElevation = 8.dp,
+            tonalElevation = 4.dp,
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OutlinedButton(
+                    onClick = { if (currentPage > 1) currentPage -= 1 },
+                    enabled = currentPage > 1 && !isLoading,
+                    shape = RoundedCornerShape(18.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                 ) {
-                    OutlinedButton(
-                        onClick = { if (currentPage > 1) currentPage -= 1 },
-                        enabled = currentPage > 1 && !isLoading,
-                        shape = RoundedCornerShape(12.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Previous page",
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text("Prev")
-                    }
-                    Text(
-                        text = "Page $currentPage",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = GothicSilver,
-                        fontWeight = FontWeight.SemiBold,
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = "Previous page",
+                        modifier = Modifier.size(16.dp),
                     )
-                    OutlinedButton(
-                        onClick = { currentPage += 1 },
-                        enabled = !isLoading && (hits.size >= 24 || (provider == DiscoverProvider.MODRINTH && modrinthSection.worldsOnly && hits.isNotEmpty())),
-                        shape = RoundedCornerShape(12.dp),
-                    ) {
-                        Text("Next")
-                        Spacer(Modifier.width(6.dp))
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                            contentDescription = "Next page",
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
+                    Spacer(Modifier.width(4.dp))
+                    Text("Prev", style = MaterialTheme.typography.labelMedium)
+                }
+                Text(
+                    text = "Page $currentPage",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = GothicSilver,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                OutlinedButton(
+                    onClick = { currentPage += 1 },
+                    enabled = !isLoading && (hits.size >= 16 || (provider == DiscoverProvider.MODRINTH && modrinthSection.worldsOnly && hits.isNotEmpty())),
+                    shape = RoundedCornerShape(18.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                ) {
+                    Text("Next", style = MaterialTheme.typography.labelMedium)
+                    Spacer(Modifier.width(4.dp))
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                        contentDescription = "Next page",
+                        modifier = Modifier.size(16.dp),
+                    )
                 }
             }
         }
+    }
     }
 }
 
