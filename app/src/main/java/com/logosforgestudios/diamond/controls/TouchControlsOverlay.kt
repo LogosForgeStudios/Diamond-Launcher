@@ -1743,11 +1743,8 @@ class TouchControlsOverlay(
                 desired.add("a")
             }
 
-            val upDelta = abs(angleDeg + 90f)
-            if (joy.forwardSprintLock && dist >= radius * joy.sprintLockThreshold.coerceIn(0.65f, 1.45f) && upDelta <= 30f) {
+            if (joy.forwardSprintLock && "w" in desired && dist >= radius * joy.sprintLockThreshold.coerceIn(0.65f, 1.45f)) {
                 joystickSprintLocked = true
-                desired.clear()
-                desired.add("w")
                 desired.add("lctrl")
             } else {
                 joystickSprintLocked = false

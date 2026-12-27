@@ -110,7 +110,9 @@ impl SprintState {
         }
         let old_forward = self.previous_forward;
         let old_shift = self.previous_shift;
-        let forward = keys.direction()[1] > if conditions.in_water { 1.0e-5 } else { 0.8 };
+        // Normalized diagonal W+A / W+D has y = 1/sqrt(2) (~0.707), so allow
+        // forward-diagonal sprint-strafing while still rejecting pure sideways (0.0).
+        let forward = keys.direction()[1] > if conditions.in_water { 1.0e-5 } else { 0.5 };
         self.previous_forward = forward;
         self.previous_shift = keys.shift;
         if old_shift || (conditions.slow_item && !conditions.passenger) || keys.backward {
@@ -208,5 +210,41 @@ mod tests {
             &mut sprinting,
         );
         assert!(!sprinting);
+    }
+
+    #[test]
+    fn sprint_strafing_forward_left_and_right_works_while_pure_sideways_stops() {
+        let mut state = SprintState::default();
+        let mut sprinting = false;
+        step(
+            &mut state,
+            Keys {
+                forward: true,
+                left: true,
+                sprint: true,
+                ..Keys::default()
+            },
+            &mut sprinting,
+        );
+        assert!(sprinting, "W+A with sprint must start sprinting");
+        step(
+            &mut state,
+            Keys {
+                forward: true,
+                right: true,
+                ..Keys::default()
+            },
+            &mut sprinting,
+        );
+        assert!(sprinting, "switching to W+D must keep sprinting");
+        step(
+            &mut state,
+            Keys {
+                left: true,
+                ..Keys::default()
+            },
+            &mut sprinting,
+        );
+        assert!(!sprinting, "pure sideways A without W must stop sprinting");
     }
 }
