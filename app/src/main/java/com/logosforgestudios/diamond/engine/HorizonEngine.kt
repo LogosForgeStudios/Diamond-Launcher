@@ -9,9 +9,11 @@ import android.net.Uri
 import android.os.Build
 import android.provider.OpenableColumns
 import com.logosforgestudios.diamond.HorizonGameActivity
+import com.logosforgestudios.diamond.service.DownloadForegroundService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -328,6 +330,7 @@ class HorizonEngine(context: Context) {
     private val cachedTotalMemoryMb: Int by lazy { detectDeviceTotalMemoryMb() }
 
     private val cancelDownloadFlag = AtomicBoolean(false)
+    private val backgroundDownloadScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var activeDownloadJob: Job? = null
     private val cachedSettingsRef: AtomicReference<HorizonSettings?>
         get() = sharedSettingsRef
@@ -2617,6 +2620,7 @@ class HorizonEngine(context: Context) {
     fun cancelDownload() {
         cancelDownloadFlag.set(true)
         activeDownloadJob?.cancel()
+        DownloadForegroundService.stop(appContext)
     }
 
     fun startDownloadAndSetup(
@@ -2635,12 +2639,21 @@ class HorizonEngine(context: Context) {
         cancelDownloadFlag.set(false)
         val settings = loadSettings()
         val resolvedVersion = DiamondGameVersion.fromVersionId(versionId)
-        activeDownloadJob = scope.launch(Dispatchers.IO) {
-            runFullMojangAndHorizonSetup(
-                targetVersionId = resolvedVersion.versionName,
-                workerCount = settings.downloadThreads.coerceIn(1, 8),
-                onProgress = onProgress,
-            )
+        DownloadForegroundService.start(
+            context = appContext,
+            title = "Downloading Minecraft ${resolvedVersion.versionName}",
+            subtitle = "Preparing download...",
+        )
+        activeDownloadJob = backgroundDownloadScope.launch(Dispatchers.IO) {
+            try {
+                runFullMojangAndHorizonSetup(
+                    targetVersionId = resolvedVersion.versionName,
+                    workerCount = settings.downloadThreads.coerceIn(1, 8),
+                    onProgress = onProgress,
+                )
+            } finally {
+                DownloadForegroundService.stop(appContext)
+            }
         }
     }
 
@@ -2714,8 +2727,26 @@ class HorizonEngine(context: Context) {
         onProgress: (SetupProgress) -> Unit,
     ) {
         val emit: suspend (SetupProgress) -> Unit = { state ->
+            if (state.active) {
+                val pct = if (state.progressFraction > 0f) {
+                    (state.progressFraction * 100f).toInt().coerceIn(0, 100)
+                } else {
+                    -1
+                }
+                val subtitle = if (state.totalFiles > 0) {
+                    "${state.stageTitle} (${state.completedFiles}/${state.totalFiles})"
+                } else {
+                    state.stageTitle
+                }
+                DownloadForegroundService.updateProgress(
+                    context = appContext,
+                    title = "Downloading Minecraft $targetVersionId",
+                    subtitle = subtitle,
+                    percent = pct,
+                )
+            }
             withContext(Dispatchers.Main.immediate) {
-                onProgress(state)
+                runCatching { onProgress(state) }
             }
         }
 
