@@ -66,6 +66,13 @@ pub(super) fn set_up_surface(
     if cfg!(target_os = "android") {
         config.desired_maximum_frame_latency = 2;
     }
+    // Legacy Arm Mali Bifrost/Midgard Vulkan drivers (e.g. Mali-G52 MC2 r26p0)
+    // stall vkAcquireNextImageKHR / BLASTBufferQueue under Mailbox, causing ANRs.
+    let mut caps = caps;
+    if super::flat::is_broken_mali_vulkan(&adapter.get_info()) {
+        caps.present_modes
+            .retain(|mode| *mode != wgpu::PresentMode::Mailbox);
+    }
     config.present_mode = keep_mode
         .filter(|mode| caps.present_modes.contains(mode))
         .unwrap_or_else(|| {

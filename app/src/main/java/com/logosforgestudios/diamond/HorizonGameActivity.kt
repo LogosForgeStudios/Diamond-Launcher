@@ -116,6 +116,7 @@ class HorizonGameActivity : NativeActivity() {
     private var activityResumed: Boolean = false
     @Volatile
     private var audioRunning: Boolean = false
+    private val audioTrackLock = Any()
     @Volatile
     private var activeAudioTrack: AudioTrack? = null
     @Volatile
@@ -123,20 +124,23 @@ class HorizonGameActivity : NativeActivity() {
     private var audioManagerRef: AudioManager? = null
     private var audioFocusRequest: AudioFocusRequest? = null
     private val audioFocusChangeListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
-        when (focusChange) {
-            AudioManager.AUDIOFOCUS_LOSS,
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
-                audioFocusPaused = true
-                runCatching { activeAudioTrack?.pause() }
-            }
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
-                runCatching { activeAudioTrack?.setVolume(0.25f) }
-            }
-            AudioManager.AUDIOFOCUS_GAIN -> {
-                audioFocusPaused = false
-                runCatching { activeAudioTrack?.setVolume(1.0f) }
-                if (audioRunning && !isFinishing && !isDestroyed) {
-                    runCatching { activeAudioTrack?.play() }
+        synchronized(audioTrackLock) {
+            val track = activeAudioTrack ?: return@synchronized
+            when (focusChange) {
+                AudioManager.AUDIOFOCUS_LOSS,
+                AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+                    audioFocusPaused = true
+                    runCatching { track.pause() }
+                }
+                AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
+                    runCatching { track.setVolume(0.25f) }
+                }
+                AudioManager.AUDIOFOCUS_GAIN -> {
+                    audioFocusPaused = false
+                    runCatching { track.setVolume(1.0f) }
+                    if (audioRunning && !isFinishing && !isDestroyed) {
+                        runCatching { track.play() }
+                    }
                 }
             }
         }
@@ -3274,24 +3278,37 @@ class HorizonGameActivity : NativeActivity() {
                             AudioFormat.CHANNEL_OUT_STEREO,
                             AudioFormat.ENCODING_PCM_FLOAT,
                         )
-                        val bufSize = minBuf.coerceAtLeast(960 * 4 * 4)
-                        val builder = AudioTrack.Builder()
-                            .setAudioAttributes(audioAttributes)
-                            .setAudioFormat(audioFormat)
-                            .setBufferSizeInBytes(bufSize)
-                            .setTransferMode(AudioTrack.MODE_STREAM)
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                            builder.setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
+                        val bufSize = (if (minBuf > 0) minBuf else 960 * 4 * 4).coerceAtLeast(960 * 4 * 4)
+                        fun buildTrack(lowLatency: Boolean): AudioTrack {
+                            val builder = AudioTrack.Builder()
+                                .setAudioAttributes(audioAttributes)
+                                .setAudioFormat(audioFormat)
+                                .setBufferSizeInBytes(bufSize)
+                                .setTransferMode(AudioTrack.MODE_STREAM)
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && lowLatency) {
+                                builder.setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
+                            }
+                            return builder.build()
                         }
-                        track = builder.build()
+                        val currentTrack = runCatching { buildTrack(lowLatency = true) }
+                            .getOrElse { buildTrack(lowLatency = false) }
+                        track = currentTrack
+                        if (currentTrack.state != AudioTrack.STATE_INITIALIZED) {
+                            return@Thread
+                        }
                         if (!audioRunning || audioGeneration.get() != gen || isFinishing || isDestroyed) {
                             return@Thread
                         }
                         val focusGranted = requestGameAudioFocus(audioAttributes)
-                        audioFocusPaused = !focusGranted
-                        activeAudioTrack = track
-                        if (!audioFocusPaused) {
-                            track.play()
+                        synchronized(audioTrackLock) {
+                            if (!audioRunning || audioGeneration.get() != gen || isFinishing || isDestroyed) {
+                                return@Thread
+                            }
+                            audioFocusPaused = !focusGranted
+                            activeAudioTrack = currentTrack
+                            if (!audioFocusPaused) {
+                                runCatching { currentTrack.play() }
+                            }
                         }
                         val buffer = FloatArray(960)
                         while (audioRunning && audioGeneration.get() == gen && !isFinishing && !isDestroyed && !Thread.currentThread().isInterrupted) {
@@ -3306,30 +3323,41 @@ class HorizonGameActivity : NativeActivity() {
                             HorizonNativeBridge.mixAudio(buffer, 2, 48000)
                             if (!audioRunning || audioGeneration.get() != gen || isFinishing || isDestroyed) break
                             if (audioFocusPaused) continue
-                            val written = track.write(buffer, 0, buffer.size, AudioTrack.WRITE_BLOCKING)
-                            if (written < 0) break
+                            var offset = 0
+                            while (offset < buffer.size && audioRunning && audioGeneration.get() == gen && !audioFocusPaused && !isFinishing && !isDestroyed && !Thread.currentThread().isInterrupted) {
+                                val written = synchronized(audioTrackLock) {
+                                    if (activeAudioTrack !== currentTrack) -1
+                                    else currentTrack.write(buffer, offset, buffer.size - offset, AudioTrack.WRITE_NON_BLOCKING)
+                                }
+                                if (written < 0) {
+                                    offset = -1
+                                    break
+                                }
+                                if (written == 0) {
+                                    try {
+                                        Thread.sleep(4L)
+                                    } catch (_: InterruptedException) {
+                                        offset = -1
+                                        break
+                                    }
+                                } else {
+                                    offset += written
+                                }
+                            }
+                            if (offset < 0) break
                         }
                     } catch (_: Throwable) {
                     } finally {
-                        if (activeAudioTrack === track) {
-                            activeAudioTrack = null
-                        }
-                        if (track != null) {
-                            try {
-                                track.pause()
-                            } catch (_: Throwable) {
+                        synchronized(audioTrackLock) {
+                            if (activeAudioTrack === track) {
+                                activeAudioTrack = null
                             }
-                            try {
-                                track.flush()
-                            } catch (_: Throwable) {
-                            }
-                            try {
-                                track.stop()
-                            } catch (_: Throwable) {
-                            }
-                            try {
-                                track.release()
-                            } catch (_: Throwable) {
+                            val t = track
+                            if (t != null) {
+                                runCatching { t.pause() }
+                                runCatching { t.flush() }
+                                runCatching { t.stop() }
+                                runCatching { t.release() }
                             }
                         }
                     }
@@ -3357,16 +3385,12 @@ class HorizonGameActivity : NativeActivity() {
     private fun stopAudioThreadInternal() {
         audioRunning = false
         abandonGameAudioFocus()
-        val track = activeAudioTrack
-        activeAudioTrack = null
-        if (track != null) {
-            try {
-                track.pause()
-            } catch (_: Throwable) {
-            }
-            try {
-                track.flush()
-            } catch (_: Throwable) {
+        synchronized(audioTrackLock) {
+            val track = activeAudioTrack
+            activeAudioTrack = null
+            if (track != null) {
+                runCatching { track.pause() }
+                runCatching { track.flush() }
             }
         }
         val thread = audioThread

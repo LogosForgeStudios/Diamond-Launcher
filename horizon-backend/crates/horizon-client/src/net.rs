@@ -1451,7 +1451,18 @@ fn configure(
             cfg::Clientbound::CustomPayload(p) => {
                 // Horizon servers use the client brand to negotiate their extensions.
                 // Announce those only after the server identifies itself as Horizon.
-                if p.channel == "minecraft:brand"
+                // On 26.4/26.4.1 servers, Horizon requires the `horizon:payloads`
+                // handshake for Horizon-branded clients, so stay on the initial
+                // "vanilla" brand until `horizon:payloads` is implemented.
+                let is_26_4_server = writer.lock().unwrap().as_ref().is_some_and(|w| {
+                    matches!(
+                        w.server_version(),
+                        horizon_protocol::adapter::ServerVersion::V26_4
+                            | horizon_protocol::adapter::ServerVersion::V26_4_1
+                    )
+                });
+                if !is_26_4_server
+                    && p.channel == "minecraft:brand"
                     && horizon_protocol::buf::Reader::new(&p.data)
                         .string(32767)
                         .ok()
