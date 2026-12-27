@@ -2930,6 +2930,9 @@ class HorizonGameActivity : NativeActivity() {
             if (dv != null && hasWindowFocus()) {
                 if (capturedNow) {
                     if (!dv.hasPointerCapture()) {
+                        if (imeBridgeView?.hasFocus() == true) {
+                            imeBridgeView?.clearFocus()
+                        }
                         dv.isFocusable = true
                         dv.isFocusableInTouchMode = true
                         if (!dv.hasFocus()) {
@@ -3025,11 +3028,27 @@ class HorizonGameActivity : NativeActivity() {
         }
         val capturedNow = HorizonNativeBridge.isCursorCaptured()
         when (event.actionMasked) {
+            MotionEvent.ACTION_HOVER_ENTER, MotionEvent.ACTION_HOVER_EXIT -> {
+                lastUncapturedMouseX = Float.NaN
+                lastUncapturedMouseY = Float.NaN
+                if (!capturedNow && event.actionMasked == MotionEvent.ACTION_HOVER_ENTER) {
+                    val ov = touchOverlay
+                    if (ov != null) {
+                        ov.setCursorFromHardwarePos(event.x, event.y)
+                    } else {
+                        postNativeCursorPos(event.x, event.y)
+                    }
+                }
+                return true
+            }
             MotionEvent.ACTION_HOVER_MOVE, MotionEvent.ACTION_MOVE -> {
                 if (capturedNow) {
                     val dv = window?.decorView
                     val hasCapture = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && dv != null) {
                         if (!dv.hasPointerCapture() && hasWindowFocus()) {
+                            if (imeBridgeView?.hasFocus() == true) {
+                                imeBridgeView?.clearFocus()
+                            }
                             dv.isFocusable = true
                             dv.isFocusableInTouchMode = true
                             if (!dv.hasFocus()) dv.requestFocus()
@@ -3061,41 +3080,64 @@ class HorizonGameActivity : NativeActivity() {
                     }
                     lastUncapturedMouseX = Float.NaN
                     lastUncapturedMouseY = Float.NaN
-                    postNativeCursorPos(event.x, event.y)
+                    val ov = touchOverlay
+                    if (ov != null) {
+                        ov.setCursorFromHardwarePos(event.x, event.y)
+                    } else {
+                        postNativeCursorPos(event.x, event.y)
+                    }
                 }
                 syncMouseButtonChanges(event.buttonState)
                 return true
             }
             MotionEvent.ACTION_DOWN -> {
                 if (!capturedNow) {
-                    postNativeCursorPos(event.x, event.y)
+                    val ov = touchOverlay
+                    if (ov != null) {
+                        ov.setCursorFromHardwarePos(event.x, event.y)
+                    } else {
+                        postNativeCursorPos(event.x, event.y)
+                    }
                 } else {
                     lastUncapturedMouseX = event.rawX
                     lastUncapturedMouseY = event.rawY
                 }
-                if (event.buttonState != 0) {
-                    syncMouseButtonChanges(event.buttonState)
-                } else {
-                    postNativeMouseButton(0, true)
-                }
+                val mask = if (event.buttonState != 0) event.buttonState else (lastMouseButtonsMask or MotionEvent.BUTTON_PRIMARY)
+                syncMouseButtonChanges(mask)
                 return true
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 if (!capturedNow) {
-                    postNativeCursorPos(event.x, event.y)
+                    val ov = touchOverlay
+                    if (ov != null) {
+                        ov.setCursorFromHardwarePos(event.x, event.y)
+                    } else {
+                        postNativeCursorPos(event.x, event.y)
+                    }
                 }
-                if (lastMouseButtonsMask != 0) {
-                    syncMouseButtonChanges(event.buttonState)
-                } else {
-                    postNativeMouseButton(0, false)
-                }
+                syncMouseButtonChanges(if (event.actionMasked == MotionEvent.ACTION_CANCEL) 0 else event.buttonState)
                 return true
             }
             MotionEvent.ACTION_BUTTON_PRESS, MotionEvent.ACTION_BUTTON_RELEASE -> {
                 if (!capturedNow) {
-                    postNativeCursorPos(event.x, event.y)
+                    val ov = touchOverlay
+                    if (ov != null) {
+                        ov.setCursorFromHardwarePos(event.x, event.y)
+                    } else {
+                        postNativeCursorPos(event.x, event.y)
+                    }
                 }
-                syncMouseButtonChanges(event.buttonState)
+                val pressed = event.actionMasked == MotionEvent.ACTION_BUTTON_PRESS
+                val mask = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && event.actionButton != 0) {
+                    if (pressed) {
+                        event.buttonState or event.actionButton
+                    } else {
+                        event.buttonState and event.actionButton.inv()
+                    }
+                } else {
+                    event.buttonState
+                }
+                syncMouseButtonChanges(mask)
                 return true
             }
             MotionEvent.ACTION_SCROLL -> {
@@ -3108,6 +3150,13 @@ class HorizonGameActivity : NativeActivity() {
             }
         }
         return false
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (handleHardwareMouseEvent(event)) {
+            return true
+        }
+        return super.dispatchTouchEvent(event)
     }
 
     override fun onGenericMotionEvent(event: MotionEvent): Boolean {
@@ -3172,6 +3221,7 @@ class HorizonGameActivity : NativeActivity() {
             KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> "enter"
             KeyEvent.KEYCODE_DEL -> "backspace"
             KeyEvent.KEYCODE_FORWARD_DEL -> "delete"
+            KeyEvent.KEYCODE_ESCAPE -> "escape"
             KeyEvent.KEYCODE_TAB -> "tab"
             KeyEvent.KEYCODE_SHIFT_LEFT -> "lshift"
             KeyEvent.KEYCODE_SHIFT_RIGHT -> "rshift"
@@ -3251,18 +3301,27 @@ class HorizonGameActivity : NativeActivity() {
                 }
                 val fromPhysicalKb = (event.source and InputDevice.SOURCE_KEYBOARD) == InputDevice.SOURCE_KEYBOARD &&
                     event.device?.isVirtual == false
-                if (!fromPhysicalKb && imeBridgeView?.hasFocus() == true) {
-                    if (isUp) handleBackNavigation()
-                    return true
-                }
                 if (isDown && event.repeatCount == 0) {
                     if (fromPhysicalKb && !hardwareKeyboardConnected) {
                         hardwareKeyboardConnected = true
                         HorizonNativeBridge.setHardwareKeyboardConnected(true)
                     }
+                    if (manualImeOpen || lastImeWanted || imeWasVisibleSinceRequest || imeBridgeView?.hasFocus() == true) {
+                        imeDismissCooldownUntilMs = SystemClock.uptimeMillis() + 500L
+                        manualImeOpen = false
+                        lastImeWanted = false
+                        imeWasVisibleSinceRequest = false
+                        cachedNativeImeWanted = false
+                        hideGameSoftKeyboard()
+                    }
+                    if (touchOverlay?.isHudInvisibleActive() == true) {
+                        touchOverlay?.resetHudControlsVisibility()
+                    }
+                    touchOverlay?.releaseAllActiveInputs()
                     postNativeKey("escape", true)
                 } else if (isUp) {
                     postNativeKey("escape", false)
+                    touchOverlay?.postInvalidateDelayed(25L)
                 }
                 return true
             }
@@ -4160,6 +4219,19 @@ private class ImeBridgeView(
         notifyImmSelection()
     }
 
+    override fun onKeyPreIme(keyCode: Int, event: KeyEvent?): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_ESCAPE && event != null) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                compStart = -1
+                compEnd = -1
+                postTap("escape")
+                onDismissRequested()
+            }
+            return true
+        }
+        return super.onKeyPreIme(keyCode, event)
+    }
+
     override fun onCheckIsTextEditor(): Boolean = true
 
     override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection {
@@ -4454,11 +4526,20 @@ private class ImeBridgeView(
                             }
                             return true
                         }
-                        KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> {
+                        KeyEvent.KEYCODE_BACK -> {
                             if (isDown) {
                                 compStart = -1
                                 compEnd = -1
                                 postDismiss()
+                                onDismissRequested()
+                            }
+                            return true
+                        }
+                        KeyEvent.KEYCODE_ESCAPE -> {
+                            if (isDown && event.repeatCount == 0) {
+                                compStart = -1
+                                compEnd = -1
+                                postTap("escape")
                                 onDismissRequested()
                             }
                             return true

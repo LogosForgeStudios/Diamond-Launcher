@@ -339,11 +339,12 @@ class TouchControlsOverlay(
 
     private fun syncVirtualCursorView(captured: Boolean) {
         val view = virtualCursorView ?: return
-        val shouldShow = virtualMouseEnabled && !captured && !imeActive
+        val shouldShow = virtualMouseEnabled && !captured
         if (!shouldShow) {
             if (view.visibility != View.GONE) view.visibility = View.GONE
             return
         }
+        ensureCursorCentered()
         if (view.visibility != View.VISIBLE) view.visibility = View.VISIBLE
         view.translationX = cursorX - virtualCursorHotspotX
         view.translationY = cursorY - virtualCursorHotspotY
@@ -492,8 +493,12 @@ class TouchControlsOverlay(
             imeActive = active
             if (active) {
                 releaseAllActiveInputs()
+                if (height > 0 && cursorY > height.toFloat()) {
+                    cursorY = (height.toFloat() * 0.5f).coerceAtLeast(0f)
+                }
             }
             visibility = VISIBLE
+            syncVirtualCursorView(lastCapturedState)
             invalidate()
         }
     }
@@ -992,6 +997,7 @@ class TouchControlsOverlay(
         if (virtualMouseEnabled && !captured) {
             ensureCursorCentered()
         }
+        syncVirtualCursorView(captured)
     }
 
     private fun drawVirtualJoysticks(canvas: Canvas, captured: Boolean, globalOpacity: Float) {
@@ -1276,15 +1282,32 @@ class TouchControlsOverlay(
         return null
     }
 
+    private fun isHardwareMouseMotionEvent(event: MotionEvent): Boolean {
+        val evSrc = event.source
+        return (evSrc and InputDevice.SOURCE_MOUSE) == InputDevice.SOURCE_MOUSE ||
+            (evSrc and InputDevice.SOURCE_MOUSE_RELATIVE) == InputDevice.SOURCE_MOUSE_RELATIVE ||
+            (event.pointerCount > 0 && event.getToolType(event.actionIndex) == MotionEvent.TOOL_TYPE_MOUSE)
+    }
+
+    override fun onGenericMotionEvent(event: MotionEvent): Boolean {
+        if (isHardwareMouseMotionEvent(event) && onHardwareMouseEvent?.invoke(event) == true) {
+            return true
+        }
+        return super.onGenericMotionEvent(event)
+    }
+
+    override fun onHoverEvent(event: MotionEvent): Boolean {
+        if (isHardwareMouseMotionEvent(event) && onHardwareMouseEvent?.invoke(event) == true) {
+            return true
+        }
+        return super.onHoverEvent(event)
+    }
+
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (!HorizonNativeBridge.isGameLoaded() && !HorizonNativeBridge.isBootDrawn()) {
             return false
         }
-        val evSrc = event.source
-        val isHardwareMouse = (evSrc and InputDevice.SOURCE_MOUSE) == InputDevice.SOURCE_MOUSE ||
-            (evSrc and InputDevice.SOURCE_MOUSE_RELATIVE) == InputDevice.SOURCE_MOUSE_RELATIVE ||
-            (event.pointerCount > 0 && event.getToolType(event.actionIndex) == MotionEvent.TOOL_TYPE_MOUSE)
-        if (isHardwareMouse && onHardwareMouseEvent?.invoke(event) == true) {
+        if (isHardwareMouseMotionEvent(event) && onHardwareMouseEvent?.invoke(event) == true) {
             return true
         }
 
@@ -1803,6 +1826,29 @@ class TouchControlsOverlay(
         moveVirtualCursorBy(dx * speedScale, dy * speedScale)
     }
 
+    fun setCursorFromHardwarePos(rawX: Float, rawY: Float) {
+        if (viewportRect.isEmpty) {
+            updateViewportRect()
+        }
+        val w = width.coerceAtLeast(1).toFloat()
+        val h = height.coerceAtLeast(1).toFloat()
+        val constrained = viewportRect.width() > 1f && viewportRect.height() > 1f
+        val minX = if (constrained) viewportRect.left else 0f
+        val maxX = if (constrained) viewportRect.right else w
+        val minY = if (constrained) viewportRect.top else 0f
+        val maxY = if (constrained) viewportRect.bottom else h
+        cursorX = rawX.coerceIn(minX, maxX)
+        cursorY = rawY.coerceIn(minY, maxY)
+        syncVirtualCursorView(captured = false)
+        val gx = mapToGameX(cursorX)
+        val gy = mapToGameY(cursorY)
+        if (lastSentGameCursorX.isNaN() || gx != lastSentGameCursorX || gy != lastSentGameCursorY) {
+            lastSentGameCursorX = gx
+            lastSentGameCursorY = gy
+            HorizonNativeBridge.sendCursorPos(gx, gy)
+        }
+    }
+
     private fun onButtonTouchDown(btn: TouchButtonElement, captured: Boolean) {
         if (buttonHasSpecial(btn, "toggle_mouse")) {
             virtualMouseEnabled = !virtualMouseEnabled
@@ -1812,6 +1858,7 @@ class TouchControlsOverlay(
             if (virtualMouseEnabled && !captured) {
                 HorizonNativeBridge.sendCursorPos(mapToGameX(cursorX), mapToGameY(cursorY))
             }
+            syncVirtualCursorView(captured)
             onVirtualMouseStateChanged?.invoke(virtualMouseEnabled)
             val otherSlots = btn.normalizedSlots().filter {
                 it.isAssigned && !it.value.equals("toggle_mouse", ignoreCase = true)
