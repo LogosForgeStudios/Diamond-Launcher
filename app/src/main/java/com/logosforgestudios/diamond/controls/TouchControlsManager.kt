@@ -149,6 +149,7 @@ object TouchControlsManager {
             activeLayoutName = resolvedName,
             sensitivityPercent = prefs.getInt("sensitivity_percent", 100).coerceIn(10, 300),
             invertedY = prefs.getBoolean("inverted_y", false),
+            tapGesturesEnabled = prefs.getBoolean("tap_gestures_enabled", false),
             controlSizePercent = prefs.getInt("control_size_percent", 100).coerceIn(50, 150),
             controlOpacityPercent = prefs.getInt("control_opacity_percent", 100).coerceIn(10, 100),
             pointerStyle = pointerStyle,
@@ -165,6 +166,7 @@ object TouchControlsManager {
             .putString("active_layout", settings.activeLayoutName)
             .putInt("sensitivity_percent", settings.sensitivityPercent.coerceIn(10, 300))
             .putBoolean("inverted_y", settings.invertedY)
+            .putBoolean("tap_gestures_enabled", settings.tapGesturesEnabled)
             .putInt("control_size_percent", settings.controlSizePercent.coerceIn(50, 150))
             .putInt("control_opacity_percent", settings.controlOpacityPercent.coerceIn(10, 100))
             .putString("pointer_style", settings.pointerStyle.ifBlank { "pixel_crosshair" })

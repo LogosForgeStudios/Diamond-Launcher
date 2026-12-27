@@ -10,6 +10,7 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.os.Build
 import android.util.TypedValue
+import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
 import android.widget.ImageView
@@ -96,6 +97,7 @@ class TouchControlsOverlay(
     var onVirtualMouseStateChanged: ((Boolean) -> Unit)? = null
     var onHudHiddenStateChanged: ((Boolean) -> Unit)? = null
     var onTouchWhileHardwareHidden: (() -> Unit)? = null
+    var onHardwareMouseEvent: ((MotionEvent) -> Boolean)? = null
 
     private fun buttonIsVirtualMouseHelper(btn: TouchButtonElement): Boolean =
         btn.normalizedSlots().any { slot ->
@@ -543,6 +545,37 @@ class TouchControlsOverlay(
     }
 
     fun isInvertedY(): Boolean = globalSettings.invertedY
+
+    fun setTapGesturesEnabled(enabled: Boolean) {
+        globalSettings = globalSettings.copy(tapGesturesEnabled = enabled)
+        if (!enabled) {
+            cancelTapGestureHold()
+        }
+    }
+
+    fun isTapGesturesEnabled(): Boolean = globalSettings.tapGesturesEnabled
+
+    private var tapGesturePointerId: Int = MotionEvent.INVALID_POINTER_ID
+    private var tapGestureHoldActive: Boolean = false
+    private val tapGestureLongPressRunnable = Runnable {
+        if (globalSettings.tapGesturesEnabled &&
+            tapGesturePointerId != MotionEvent.INVALID_POINTER_ID &&
+            pointerBackgroundCamera.contains(tapGesturePointerId) &&
+            HorizonNativeBridge.isCursorCaptured()
+        ) {
+            tapGestureHoldActive = true
+            HorizonNativeBridge.sendMouseButton(0, true)
+        }
+    }
+
+    private fun cancelTapGestureHold() {
+        removeCallbacks(tapGestureLongPressRunnable)
+        if (tapGestureHoldActive) {
+            tapGestureHoldActive = false
+            HorizonNativeBridge.sendMouseButton(0, false)
+        }
+        tapGesturePointerId = MotionEvent.INVALID_POINTER_ID
+    }
 
     fun setControlOpacityPercent(percent: Int) {
         globalSettings = globalSettings.copy(controlOpacityPercent = percent.coerceIn(15, 100))
@@ -1247,6 +1280,13 @@ class TouchControlsOverlay(
         if (!HorizonNativeBridge.isGameLoaded() && !HorizonNativeBridge.isBootDrawn()) {
             return false
         }
+        val evSrc = event.source
+        val isHardwareMouse = (evSrc and InputDevice.SOURCE_MOUSE) == InputDevice.SOURCE_MOUSE ||
+            (evSrc and InputDevice.SOURCE_MOUSE_RELATIVE) == InputDevice.SOURCE_MOUSE_RELATIVE ||
+            (event.pointerCount > 0 && event.getToolType(event.actionIndex) == MotionEvent.TOOL_TYPE_MOUSE)
+        if (isHardwareMouse && onHardwareMouseEvent?.invoke(event) == true) {
+            return true
+        }
 
         val action = event.actionMasked
         val captured = if (action == MotionEvent.ACTION_MOVE) {
@@ -1326,6 +1366,13 @@ class TouchControlsOverlay(
                             val gy = mapToGameY(y)
                             pointerSentCapturedDown.add(pointerId)
                             HorizonNativeBridge.sendTouch(0, gx, gy, 0f, 0f)
+                        } else if (globalSettings.tapGesturesEnabled &&
+                            tapGesturePointerId == MotionEvent.INVALID_POINTER_ID
+                        ) {
+                            tapGesturePointerId = pointerId
+                            tapGestureHoldActive = false
+                            removeCallbacks(tapGestureLongPressRunnable)
+                            postDelayed(tapGestureLongPressRunnable, 240L)
                         }
                     } else if (virtualMouseEnabled) {
                     } else if (pointerId == activeCameraPointerId) {
@@ -1439,6 +1486,14 @@ class TouchControlsOverlay(
                         }
                     } else if (pointerBackgroundCamera.contains(pid)) {
                         if (captured) {
+                            if (pid == tapGesturePointerId && !tapGestureHoldActive) {
+                                val startX = pointerDownX[pid] ?: x
+                                val startY = pointerDownY[pid] ?: y
+                                if (hypot((x - startX).toDouble(), (y - startY).toDouble()).toFloat() > tapSlopPx) {
+                                    removeCallbacks(tapGestureLongPressRunnable)
+                                    tapGesturePointerId = MotionEvent.INVALID_POINTER_ID
+                                }
+                            }
                             if (activeCameraPointerId == MotionEvent.INVALID_POINTER_ID) {
                                 activeCameraPointerId = pid
                             }
@@ -1568,21 +1623,38 @@ class TouchControlsOverlay(
                     }
                     invalidate()
                 } else if (pointerBackgroundCamera.remove(pointerId)) {
+                    val wasTapGesturePtr = (pointerId == tapGesturePointerId)
+                    var wasTapHold = false
+                    if (wasTapGesturePtr) {
+                        removeCallbacks(tapGestureLongPressRunnable)
+                        wasTapHold = tapGestureHoldActive
+                        tapGestureHoldActive = false
+                        tapGesturePointerId = MotionEvent.INVALID_POINTER_ID
+                    }
                     if (captured) {
                         val gx = mapToGameX(x)
                         val gy = mapToGameY(y)
                         val gDownX = mapToGameX(downX)
                         val gDownY = mapToGameY(downY)
-                        if (hadCapturedDown) {
+                        if (wasTapHold) {
+                            HorizonNativeBridge.sendMouseButton(0, false)
+                        } else if (hadCapturedDown) {
                             HorizonNativeBridge.sendTouch(2, gx, gy, 0f, 0f)
                         } else {
                             val totalMove = hypot((x - downX).toDouble(), (y - downY).toDouble()).toFloat()
                             val elapsed = System.currentTimeMillis() - downTime
-                            if (totalMove <= tapSlopPx && elapsed <= 260L) {
-                                HorizonNativeBridge.sendTouch(0, gDownX, gDownY, 0f, 0f)
-                                HorizonNativeBridge.sendTouch(2, gDownX, gDownY, 0f, 0f)
+                            if (totalMove <= tapSlopPx && elapsed <= 260L && action != MotionEvent.ACTION_CANCEL) {
+                                if (globalSettings.tapGesturesEnabled && wasTapGesturePtr) {
+                                    HorizonNativeBridge.sendMouseButton(1, true)
+                                    postDelayed({ HorizonNativeBridge.sendMouseButton(1, false) }, 35L)
+                                } else {
+                                    HorizonNativeBridge.sendTouch(0, gDownX, gDownY, 0f, 0f)
+                                    HorizonNativeBridge.sendTouch(2, gDownX, gDownY, 0f, 0f)
+                                }
                             }
                         }
+                    } else if (wasTapHold) {
+                        HorizonNativeBridge.sendMouseButton(0, false)
                     } else {
                         if (virtualMouseEnabled) {
                             val totalMove = hypot((x - downX).toDouble(), (y - downY).toDouble()).toFloat()
@@ -2040,6 +2112,7 @@ class TouchControlsOverlay(
 
     fun releaseAllActiveInputs(releaseToggles: Boolean = false) {
         val captured = HorizonNativeBridge.isCursorCaptured()
+        cancelTapGestureHold()
         cancelAllMacros(captured)
         releaseJoystickInputs()
         for ((pid, mode) in pointerMenuGestureMode.entries.toList()) {

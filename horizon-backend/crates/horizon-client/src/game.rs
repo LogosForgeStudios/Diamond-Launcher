@@ -10604,6 +10604,7 @@ impl Game<'_> {
             self.physical_buttons.clear();
             self.drag_button = None;
         }
+        #[cfg(not(target_os = "android"))]
         if let WindowEvent::ModifiersChanged(m) = &event {
             self.update_modifiers(m.state());
         }

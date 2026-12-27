@@ -687,14 +687,17 @@ impl Game<'_> {
             &mut self.applied_modifiers,
             std::mem::take(&mut play.modifiers),
         );
-        // Its worn armour on its attributes, when it changed.
+        // Its worn armour on its attributes on initial entry or armour change.
+        // Main-hand hotbar swaps (`SetCarriedItem`) defer attribute updates to
+        // `tick_guests_inner` (`LivingEntity.detectEquipmentUpdates`), matching
+        // vanilla ServerPlayer so same-tick attribute swaps (e.g. Spear Lunge)
+        // evaluate against the previous main-hand item's attack speed.
         let selected_item = self.inventory.get(self.selected).and_then(Option::as_ref);
-        let unchanged = play.equipped.as_deref().is_some_and(|eq| {
+        let armor_unchanged = play.equipped.as_deref().is_some_and(|eq| {
             eq.len() == self.armor.len() + 1
                 && eq[..self.armor.len()] == self.armor[..]
-                && eq[self.armor.len()].as_ref() == selected_item
         });
-        if !unchanged {
+        if !armor_unchanged {
             let mut equipped: Vec<Option<ItemStack>> = self.armor.to_vec();
             equipped.push(selected_item.cloned());
             self.apply_equipment();
@@ -4267,10 +4270,26 @@ impl Game<'_> {
             // strength, and detectEquipmentUpdates gives the guest its modifiers.
             let g = &host.hub.guests[gi];
             let held = super::held_items::held_attack_item(&g.inventory, g.selected);
+            let selected_item = g.inventory.get(g.selected).and_then(Option::as_ref);
             let play = host.play.entry(conn).or_default();
+            let equip_changed = !play.equipped.as_deref().is_some_and(|eq| {
+                eq.len() == g.armor.len() + 1
+                    && eq[..g.armor.len()] == g.armor[..]
+                    && eq[g.armor.len()].as_ref() == selected_item
+            });
             if play.attack_item.as_ref() != held {
                 play.attack_ticks = 0;
                 play.attack_item = held.cloned();
+            }
+            if equip_changed {
+                let mut equipped: Vec<Option<ItemStack>> = g.armor.to_vec();
+                equipped.push(selected_item.cloned());
+                self.as_guest(host, conn, |g| {
+                    g.apply_equipment();
+                });
+                if let Some(play) = host.play.get_mut(&conn) {
+                    play.equipped = Some(equipped);
+                }
             }
             self.guest_delayed_destroy(host, conn);
             self.guest_server_tick(host, conn);

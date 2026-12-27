@@ -729,13 +729,19 @@ impl Game<'_> {
             }
         }
         self.dmod.sync_freeze_and_biome(freeze_ticks, biome_id, biome_temp);
+        let (t_eid, t_ehealth, t_ename) = self
+            .mob_hit()
+            .filter(|&(_, dist, _)| self.before_block(dist))
+            .and_then(|(idx, _, _)| self.mobs.get(idx))
+            .map(|mob| (mob.id as i32, mob.health, mob.kind.id.to_string()))
+            .unwrap_or((-1, 0.0, String::new()));
         self.dmod.update_world_target(
             t_block,
             t_face,
             t_bname,
-            -1,
-            0.0,
-            String::new(),
+            t_eid,
+            t_ehealth,
+            t_ename,
             biome_name,
             15,
             0,

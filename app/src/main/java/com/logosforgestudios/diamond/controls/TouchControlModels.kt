@@ -109,6 +109,7 @@ data class GlobalTouchSettings(
     val activeLayoutName: String = "Default Control",
     val sensitivityPercent: Int = 100,
     val invertedY: Boolean = false,
+    val tapGesturesEnabled: Boolean = false,
     val controlSizePercent: Int = 100,
     val controlOpacityPercent: Int = 100,
     val pointerStyle: String = "diamond_arrow",

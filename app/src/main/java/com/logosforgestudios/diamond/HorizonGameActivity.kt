@@ -196,6 +196,8 @@ class HorizonGameActivity : NativeActivity() {
     private var hardwareMouseConnected: Boolean = false
     private var touchControlsFadedByHardware: Boolean = false
     private var lastMouseButtonsMask: Int = 0
+    private var lastUncapturedMouseX: Float = Float.NaN
+    private var lastUncapturedMouseY: Float = Float.NaN
     private var initialHardwareToastShown: Boolean = false
     private var lastCapturedForPointer: Boolean = false
     private var cachedGamepadSettings: GamepadSettings = GamepadSettings()
@@ -1170,6 +1172,17 @@ class HorizonGameActivity : NativeActivity() {
             overlay.setInvertedY(inverted)
             saveGlobalSettingsAsync(overlay.getGlobalSettings())
         }
+        val (tapGesturesCard, _) = buildM3SwitchRow(
+            palette = palette,
+            titleText = "Touch Tap Gestures",
+            subtitleText = "Tap screen to Right-Click (place/use) • Hold to Left-Click (break)",
+            initialChecked = overlay.isTapGesturesEnabled(),
+            asCard = true,
+            topMarginDp = 8f,
+        ) { enabled ->
+            overlay.setTapGesturesEnabled(enabled)
+            saveGlobalSettingsAsync(overlay.getGlobalSettings())
+        }
         val pointerStyles = listOf(
             "pixel_crosshair" to "Pixel Crosshair",
             "classic_arrow" to "Classic Arrow",
@@ -1206,6 +1219,7 @@ class HorizonGameActivity : NativeActivity() {
         controlsPanel.addView(mouseCard)
         controlsPanel.addView(pointerStyleBtn)
         controlsPanel.addView(invertCard)
+        controlsPanel.addView(tapGesturesCard)
         controlsPanel.addView(
             buildSliderCard("Camera & Mouse Sensitivity", 20, 260, overlay.getSensitivityPercent(), "%", 8f) { pct ->
                 overlay.setSensitivityPercent(pct)
@@ -2534,6 +2548,9 @@ class HorizonGameActivity : NativeActivity() {
         overlay.onTouchWhileHardwareHidden = {
             setTouchControlsFadedByHardware(false)
         }
+        overlay.onHardwareMouseEvent = { ev ->
+            handleHardwareMouseEvent(ev)
+        }
         val hasHudToggle = activeLayout.buttons.any { btn ->
             btn.normalizedSlots().any { it.value.equals("toggle_hud_controls", ignoreCase = true) }
         }
@@ -2552,7 +2569,10 @@ class HorizonGameActivity : NativeActivity() {
 
         val root = FrameLayout(this).also { container ->
             container.setOnGenericMotionListener { _, ev ->
-                gamepadProcessor?.handleMotionEvent(ev) == true
+                gamepadProcessor?.handleMotionEvent(ev) == true || handleHardwareMouseEvent(ev)
+            }
+            container.setOnHoverListener { _, ev ->
+                handleHardwareMouseEvent(ev)
             }
             popupRoot = container
         }
@@ -2907,8 +2927,23 @@ class HorizonGameActivity : NativeActivity() {
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && hardwareMouseConnected) {
             val dv = window?.decorView
-            if (dv != null && hasWindowFocus() && !dv.hasPointerCapture()) {
-                runCatching { dv.requestPointerCapture() }
+            if (dv != null && hasWindowFocus()) {
+                if (capturedNow) {
+                    if (!dv.hasPointerCapture()) {
+                        dv.isFocusable = true
+                        dv.isFocusableInTouchMode = true
+                        if (!dv.hasFocus()) {
+                            dv.requestFocus()
+                        }
+                        runCatching { dv.requestPointerCapture() }
+                    }
+                } else {
+                    if (dv.hasPointerCapture()) {
+                        runCatching { dv.releasePointerCapture() }
+                    }
+                    lastUncapturedMouseX = Float.NaN
+                    lastUncapturedMouseY = Float.NaN
+                }
             }
         }
         lastCapturedForPointer = capturedNow
@@ -2975,42 +3010,112 @@ class HorizonGameActivity : NativeActivity() {
         return super.dispatchGenericMotionEvent(event)
     }
 
+    private fun handleHardwareMouseEvent(event: MotionEvent): Boolean {
+        val src = event.source
+        val isMouse = (src and InputDevice.SOURCE_MOUSE) == InputDevice.SOURCE_MOUSE ||
+            (src and InputDevice.SOURCE_MOUSE_RELATIVE) == InputDevice.SOURCE_MOUSE_RELATIVE ||
+            (event.pointerCount > 0 && event.getToolType(event.actionIndex) == MotionEvent.TOOL_TYPE_MOUSE)
+        if (!isMouse) return false
+        if (!hardwareMouseConnected) {
+            hardwareMouseConnected = true
+            HorizonNativeBridge.setHardwareMouseConnected(true)
+        }
+        if (cachedGamepadSettings.autoHideTouchControls) {
+            setTouchControlsFadedByHardware(true)
+        }
+        val capturedNow = HorizonNativeBridge.isCursorCaptured()
+        when (event.actionMasked) {
+            MotionEvent.ACTION_HOVER_MOVE, MotionEvent.ACTION_MOVE -> {
+                if (capturedNow) {
+                    val dv = window?.decorView
+                    val hasCapture = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && dv != null) {
+                        if (!dv.hasPointerCapture() && hasWindowFocus()) {
+                            dv.isFocusable = true
+                            dv.isFocusableInTouchMode = true
+                            if (!dv.hasFocus()) dv.requestFocus()
+                            runCatching { dv.requestPointerCapture() }
+                        }
+                        dv.hasPointerCapture()
+                    } else {
+                        false
+                    }
+                    if (!hasCapture) {
+                        val x = event.rawX
+                        val y = event.rawY
+                        if (!lastUncapturedMouseX.isNaN() && !lastUncapturedMouseY.isNaN()) {
+                            val dx = x - lastUncapturedMouseX
+                            val dy = y - lastUncapturedMouseY
+                            if (dx != 0f || dy != 0f) {
+                                postNativeCursorDelta(dx, dy)
+                            }
+                        }
+                        lastUncapturedMouseX = x
+                        lastUncapturedMouseY = y
+                    }
+                } else {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        val dv = window?.decorView
+                        if (dv != null && dv.hasPointerCapture()) {
+                            runCatching { dv.releasePointerCapture() }
+                        }
+                    }
+                    lastUncapturedMouseX = Float.NaN
+                    lastUncapturedMouseY = Float.NaN
+                    postNativeCursorPos(event.x, event.y)
+                }
+                syncMouseButtonChanges(event.buttonState)
+                return true
+            }
+            MotionEvent.ACTION_DOWN -> {
+                if (!capturedNow) {
+                    postNativeCursorPos(event.x, event.y)
+                } else {
+                    lastUncapturedMouseX = event.rawX
+                    lastUncapturedMouseY = event.rawY
+                }
+                if (event.buttonState != 0) {
+                    syncMouseButtonChanges(event.buttonState)
+                } else {
+                    postNativeMouseButton(0, true)
+                }
+                return true
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (!capturedNow) {
+                    postNativeCursorPos(event.x, event.y)
+                }
+                if (lastMouseButtonsMask != 0) {
+                    syncMouseButtonChanges(event.buttonState)
+                } else {
+                    postNativeMouseButton(0, false)
+                }
+                return true
+            }
+            MotionEvent.ACTION_BUTTON_PRESS, MotionEvent.ACTION_BUTTON_RELEASE -> {
+                if (!capturedNow) {
+                    postNativeCursorPos(event.x, event.y)
+                }
+                syncMouseButtonChanges(event.buttonState)
+                return true
+            }
+            MotionEvent.ACTION_SCROLL -> {
+                val vScroll = event.getAxisValue(MotionEvent.AXIS_VSCROLL)
+                val hScroll = event.getAxisValue(MotionEvent.AXIS_HSCROLL)
+                if (vScroll != 0f || hScroll != 0f) {
+                    postNativeScroll(hScroll, vScroll)
+                }
+                return true
+            }
+        }
+        return false
+    }
+
     override fun onGenericMotionEvent(event: MotionEvent): Boolean {
         if (gamepadProcessor?.handleMotionEvent(event) == true) {
             return true
         }
-        val src = event.source
-        val isMouse = (src and InputDevice.SOURCE_MOUSE) == InputDevice.SOURCE_MOUSE ||
-            (src and InputDevice.SOURCE_MOUSE_RELATIVE) == InputDevice.SOURCE_MOUSE_RELATIVE
-        if (isMouse) {
-            setTouchControlsFadedByHardware(true)
-            when (event.actionMasked) {
-                MotionEvent.ACTION_HOVER_MOVE, MotionEvent.ACTION_MOVE -> {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        val dv = window?.decorView
-                        if (dv != null && !dv.hasPointerCapture() && hasWindowFocus()) {
-                            runCatching { dv.requestPointerCapture() }
-                        }
-                    }
-                    if (!HorizonNativeBridge.isCursorCaptured()) {
-                        postNativeCursorPos(event.x, event.y)
-                    }
-                    syncMouseButtonChanges(event.buttonState)
-                    return true
-                }
-                MotionEvent.ACTION_SCROLL -> {
-                    val vScroll = event.getAxisValue(MotionEvent.AXIS_VSCROLL)
-                    val hScroll = event.getAxisValue(MotionEvent.AXIS_HSCROLL)
-                    if (vScroll != 0f || hScroll != 0f) {
-                        postNativeScroll(hScroll, vScroll)
-                    }
-                    return true
-                }
-                MotionEvent.ACTION_BUTTON_PRESS, MotionEvent.ACTION_BUTTON_RELEASE -> {
-                    syncMouseButtonChanges(event.buttonState)
-                    return true
-                }
-            }
+        if (handleHardwareMouseEvent(event)) {
+            return true
         }
         return super.onGenericMotionEvent(event)
     }
@@ -3125,12 +3230,39 @@ class HorizonGameActivity : NativeActivity() {
             KeyEvent.KEYCODE_SYSRQ -> {
                 return super.dispatchKeyEvent(event)
             }
-            KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> {
+            KeyEvent.KEYCODE_BACK -> {
                 if (HardwareInputDetector.isGamepadKeyEvent(event) && gamepadProcessor?.handleKeyEvent(event) == true) {
                     return true
                 }
                 if (event.action == KeyEvent.ACTION_UP) {
                     handleBackNavigation()
+                }
+                return true
+            }
+            KeyEvent.KEYCODE_ESCAPE -> {
+                if (HardwareInputDetector.isGamepadKeyEvent(event) && gamepadProcessor?.handleKeyEvent(event) == true) {
+                    return true
+                }
+                val isDown = event.action == KeyEvent.ACTION_DOWN
+                val isUp = event.action == KeyEvent.ACTION_UP
+                if (quickSettingsDialog?.isShowing == true) {
+                    if (isUp) quickSettingsDialog?.dismiss()
+                    return true
+                }
+                val fromPhysicalKb = (event.source and InputDevice.SOURCE_KEYBOARD) == InputDevice.SOURCE_KEYBOARD &&
+                    event.device?.isVirtual == false
+                if (!fromPhysicalKb && imeBridgeView?.hasFocus() == true) {
+                    if (isUp) handleBackNavigation()
+                    return true
+                }
+                if (isDown && event.repeatCount == 0) {
+                    if (fromPhysicalKb && !hardwareKeyboardConnected) {
+                        hardwareKeyboardConnected = true
+                        HorizonNativeBridge.setHardwareKeyboardConnected(true)
+                    }
+                    postNativeKey("escape", true)
+                } else if (isUp) {
+                    postNativeKey("escape", false)
                 }
                 return true
             }

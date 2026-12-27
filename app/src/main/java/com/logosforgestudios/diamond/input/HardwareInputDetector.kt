@@ -272,10 +272,11 @@ class HardwareInputDetector(
             val hasJoystick = (sources and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
             if (!hasGamepad && !hasJoystick) return false
             val lower = device.name.orEmpty().lowercase(Locale.US)
-            if (isInternalOrSensorDeviceName(lower)) return false
+            if (!hasGamepad && isInternalOrSensorDeviceName(lower)) return false
             return hasGamepad || device.motionRanges.any {
                 it.axis == MotionEvent.AXIS_X || it.axis == MotionEvent.AXIS_Y ||
-                    it.axis == MotionEvent.AXIS_Z || it.axis == MotionEvent.AXIS_RZ
+                    it.axis == MotionEvent.AXIS_Z || it.axis == MotionEvent.AXIS_RZ ||
+                    it.axis == MotionEvent.AXIS_RX || it.axis == MotionEvent.AXIS_RY
             }
         }
 

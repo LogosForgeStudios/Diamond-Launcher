@@ -385,6 +385,10 @@ impl Game<'_> {
             self.settings.controller.move_deadzone = deadzone;
             self.settings.controller.look_deadzone = deadzone;
             self.settings.controller.pointer_speed = cursor_speed;
+        } else if !self.settings.controller.enabled
+            && crate::entry::poll_android_gamepad_state().is_some()
+        {
+            self.settings.controller.enabled = true;
         }
         self.pad.virtual_input = self.pad.injected != PadState::default();
         let context = self.pad_context();

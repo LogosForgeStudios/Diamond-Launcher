@@ -125,6 +125,7 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material.icons.rounded.Wifi
@@ -8298,6 +8299,16 @@ private fun SettingsTabContent(
                             checked = globalTouchSettings.invertedY,
                             onCheckedChange = { inv ->
                                 onUpdateTouchSettings(globalTouchSettings.copy(invertedY = inv))
+                            },
+                        )
+
+                        SettingsToggleRow(
+                            icon = Icons.Rounded.TouchApp,
+                            title = "Touch Tap Gestures",
+                            subtitle = "Tap screen to Right-Click (place/use) • Hold to Left-Click (break)",
+                            checked = globalTouchSettings.tapGesturesEnabled,
+                            onCheckedChange = { enabled ->
+                                onUpdateTouchSettings(globalTouchSettings.copy(tapGesturesEnabled = enabled))
                             },
                         )
 

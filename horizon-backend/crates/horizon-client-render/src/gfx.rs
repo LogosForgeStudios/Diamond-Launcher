@@ -2959,6 +2959,7 @@ impl Renderer {
         crate::graphics::suggest_reduced_far_detail(crate::graphics::lod_capped(&info));
         let size = window.inner_size();
         let max_side = device.limits().max_texture_dimension_2d;
+        crate::hud::set_gpu_max_atlas_size(max_side);
         let reuse_android_surface = cfg!(target_os = "android")
             && surface.is_some()
             && configured.is_none()

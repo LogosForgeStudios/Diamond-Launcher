@@ -150,11 +150,12 @@ class GamepadInputProcessor(
     fun handleMotionEvent(event: MotionEvent): Boolean {
         val src = event.source
         if ((src and InputDevice.SOURCE_JOYSTICK) != InputDevice.SOURCE_JOYSTICK &&
-            (src and InputDevice.SOURCE_GAMEPAD) != InputDevice.SOURCE_GAMEPAD
+            (src and InputDevice.SOURCE_GAMEPAD) != InputDevice.SOURCE_GAMEPAD &&
+            (src and InputDevice.SOURCE_CLASS_JOYSTICK) == 0
         ) {
             return false
         }
-        if (event.action != MotionEvent.ACTION_MOVE) return false
+        if (event.actionMasked != MotionEvent.ACTION_MOVE) return false
 
         ensureGamepadFromDevice(event.device)
         val cal = activeCalibration
@@ -170,8 +171,16 @@ class GamepadInputProcessor(
 
         val rxAxis = cal.rStickXAxis
         val ryAxis = cal.rStickYAxis
-        val rxRaw = event.getAxisValue(rxAxis) - cal.rxCenter
-        val ryRaw = event.getAxisValue(ryAxis) - cal.ryCenter
+        var rxRaw = event.getAxisValue(rxAxis) - cal.rxCenter
+        var ryRaw = event.getAxisValue(ryAxis) - cal.ryCenter
+        if (rxRaw == 0f && ryRaw == 0f && rxAxis == MotionEvent.AXIS_Z && ryAxis == MotionEvent.AXIS_RZ) {
+            val altRx = event.getAxisValue(MotionEvent.AXIS_RX)
+            val altRy = event.getAxisValue(MotionEvent.AXIS_RY)
+            if (altRx != 0f || altRy != 0f) {
+                rxRaw = altRx
+                ryRaw = altRy
+            }
+        }
         val (rx, ry) = applyRadialDeadzone(rxRaw, ryRaw, rDead)
         rightStickX = rx
         rightStickY = ry
@@ -201,7 +210,6 @@ class GamepadInputProcessor(
     private fun ensureGamepadFromDevice(device: InputDevice?) {
         if (device == null) return
         if (activeGamepad != null && activeGamepad?.deviceId == device.id) return
-        if (!HardwareInputDetector.isGamepadDevice(device)) return
         val name = device.name?.trim().orEmpty().ifBlank { "Controller" }
         val lower = name.lowercase(java.util.Locale.US)
         val gp = DetectedGamepad(

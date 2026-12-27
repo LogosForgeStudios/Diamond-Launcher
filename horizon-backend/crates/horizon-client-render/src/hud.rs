@@ -128,6 +128,21 @@ pub const GLYPH_ROWS: u32 = 512;
 /// The largest atlas side: the 2D texture limit of the GPUs Horizon runs on
 /// (Apple silicon, RADV and Intel allow 16384; NVIDIA 32768).
 pub const MAX_ATLAS_SIZE: u32 = 16384;
+/// Active GPU's `max_texture_dimension_2d`, updated when the device is created
+/// so GPUs capped at 4096x4096 (e.g. PowerVR GE8322) pack a fitting shared atlas
+/// without affecting GPUs with 8192+ limits.
+static GPU_MAX_ATLAS_SIZE: std::sync::atomic::AtomicU32 =
+    std::sync::atomic::AtomicU32::new(MAX_ATLAS_SIZE);
+
+pub fn set_gpu_max_atlas_size(limit: u32) {
+    if limit >= 1024 {
+        GPU_MAX_ATLAS_SIZE.store(limit.min(MAX_ATLAS_SIZE), std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+pub fn gpu_max_atlas_size() -> u32 {
+    GPU_MAX_ATLAS_SIZE.load(std::sync::atomic::Ordering::Relaxed)
+}
 /// 128x128 atlas slots for map textures. A lobby paints its signs as walls of
 /// framed maps, so the pool holds a wall; too few slots re-upload every map
 /// every frame. 26.3's `MapTextureManager` keeps a texture per map instead.
@@ -953,8 +968,13 @@ impl HudAtlas {
             }
         }
     }
-    fn slots(images: &mut Vec<PackedImage>, trim: (u32, u32), mod_image: bool) {
-        for i in 0..MAP_SLOTS {
+    fn slots(images: &mut Vec<PackedImage>, trim: (u32, u32), mod_image: bool, max_atlas: u32) {
+        let compact = max_atlas <= 4096;
+        let map_slots = if compact { MAP_SLOTS.min(32) } else { MAP_SLOTS };
+        let skin_slots = if compact { SKIN_SLOTS.min(32) } else { SKIN_SLOTS };
+        let world_icon_slots = if compact { WORLD_ICON_SLOTS.min(16) } else { WORLD_ICON_SLOTS };
+        let pack_icon_slots = if compact { PACK_ICON_SLOTS.min(16) } else { PACK_ICON_SLOTS };
+        for i in 0..map_slots {
             let name = map_slot_sprite(i).unwrap_or_default();
             images.push((name.into(), 128, 128, Vec::new()));
         }
@@ -975,16 +995,16 @@ impl HudAtlas {
             ));
         }
         // Downloaded skins (game/scoreboard.rs).
-        for i in 0..SKIN_SLOTS {
+        for i in 0..skin_slots {
             images.push((format!("horizon/skin{i}"), 64, 64, Vec::new()));
         }
         for i in 0..TRIM_SLOTS {
             images.push((format!("horizon/trim{i}"), trim.0, trim.1, Vec::new()));
         }
-        for i in 0..WORLD_ICON_SLOTS {
+        for i in 0..world_icon_slots {
             images.push((format!("horizon/world-icon{i}"), 64, 64, Vec::new()));
         }
-        for i in 0..PACK_ICON_SLOTS {
+        for i in 0..pack_icon_slots {
             images.push((
                 format!("horizon/pack-icon{i}"),
                 PACK_ICON_SIZE,
@@ -1460,7 +1480,8 @@ impl HudAtlas {
                 let (width, height, rgba) = decode_bytes(png)?;
                 images.push((format!("horizon/jei/{name}"), width, height, rgba));
             }
-            Self::slots(&mut images, crate::trims::slot_size(root), mod_image);
+            let max_atlas = gpu_max_atlas_size().min(MAX_ATLAS_SIZE);
+            Self::slots(&mut images, crate::trims::slot_size(root), mod_image, max_atlas);
             // MissingTextureAtlasSprite.generateMissingImage: 16x16, magenta
             // and black quarters.
             let missing = (0..256)
@@ -1488,15 +1509,16 @@ impl HudAtlas {
             Self::load_dmod_textures(&mut images);
         }
         images.sort_by(|a, b| b.2.cmp(&a.2).then(b.1.cmp(&a.1)));
+        let max_atlas = gpu_max_atlas_size().min(MAX_ATLAS_SIZE);
         let (width, placements, glyph_region) =
-            Self::layout_leaving_out(&mut images, &mut animated, &cit_names, MAX_ATLAS_SIZE)
+            Self::layout_leaving_out(&mut images, &mut animated, &cit_names, max_atlas)
                 .or_else(|error| -> Result<_> {
                     let models = reducible_model_sprites(root, &images, &bordered);
                     let layout = Self::layout_reducing_models(
                         &mut images,
                         &mut gui_sizes,
                         &models,
-                        MAX_ATLAS_SIZE,
+                        max_atlas,
                     )?;
                     log::warn!(
                         "reduced HUD model texture resolution to keep the resource pack: {error}"
@@ -1505,7 +1527,9 @@ impl HudAtlas {
                 })?;
         // A multiple of 1024 rather than a power of two: the default resources
         // need 4096x5120 (8192 rows before), Faithful 32x 4096x12288 (16384).
-        let height = (glyph_region + GLYPH_ROWS).next_multiple_of(1024);
+        // On 4096-capped GPUs (e.g. PowerVR GE8322), align to 512 and clamp to max_atlas.
+        let align = if max_atlas <= 4096 { 512 } else { 1024 };
+        let height = (glyph_region + GLYPH_ROWS).next_multiple_of(align).min(max_atlas);
         let mut pixels = vec![0u8; (width * height * 4) as usize];
         let mut sprites = HashMap::new();
         let mut translucent = HashSet::new();
@@ -1595,7 +1619,7 @@ impl HudAtlas {
                     })
                 })
                 .collect();
-            crate::paged_maps::build((width, height), &mapped, MAX_ATLAS_SIZE)
+            crate::paged_maps::build((width, height), &mapped, max_atlas)
         };
         let white = sprites["horizon/white"];
         let glint = Self::glint_texture(root, defaults, "enchanted_glint_item");
