@@ -101,7 +101,11 @@ class HorizonGameActivity : NativeActivity() {
     private var touchOverlay: TouchControlsOverlay? = null
     private var popupRoot: FrameLayout? = null
     private var touchPopup: PopupWindow? = null
+    private var lastAppliedPopupWidth: Int = -1
     private var lastAppliedPopupHeight: Int = -1
+    private var lastAppliedPopupClipping: Boolean? = null
+    private var lastAppliedImePermille: Int = -1
+    private var pendingImeHideRunnable: Runnable? = null
     private var quickSettingsDialog: Dialog? = null
     private var controlEditorDialog: Dialog? = null
     private var imeBridgeView: ImeBridgeView? = null
@@ -338,18 +342,34 @@ class HorizonGameActivity : NativeActivity() {
         ViewCompat.setOnApplyWindowInsetsListener(window.decorView) { _, insets ->
             val imeVisible = insets.isVisible(WindowInsetsCompat.Type.ime())
             if (imeVisible) {
+                pendingImeHideRunnable?.let { mainHandler.removeCallbacks(it) }
+                pendingImeHideRunnable = null
                 imeWasVisibleSinceRequest = true
                 updateTouchPopupForIme(true, insets)
             } else if (imeWasVisibleSinceRequest) {
-                imeDismissCooldownUntilMs = SystemClock.uptimeMillis() + 500L
-                imeWasVisibleSinceRequest = false
-                manualImeOpen = false
-                lastImeWanted = false
-                cachedNativeImeWanted = false
-                postNativeDismissIme()
-                hideGameSoftKeyboard()
-                updateTouchPopupForIme(false, insets)
-            } else if (!lastImeWanted) {
+                if (pendingImeHideRunnable == null) {
+                    val hideTask = Runnable {
+                        pendingImeHideRunnable = null
+                        if (isFinishing || isDestroyed) return@Runnable
+                        val latestInsets = window?.decorView?.let { ViewCompat.getRootWindowInsets(it) }
+                        if (latestInsets?.isVisible(WindowInsetsCompat.Type.ime()) == true) {
+                            updateTouchPopupForIme(true, latestInsets)
+                            return@Runnable
+                        }
+                        if (!imeWasVisibleSinceRequest) return@Runnable
+                        imeDismissCooldownUntilMs = SystemClock.uptimeMillis() + 500L
+                        imeWasVisibleSinceRequest = false
+                        manualImeOpen = false
+                        lastImeWanted = false
+                        cachedNativeImeWanted = false
+                        postNativeDismissIme()
+                        hideGameSoftKeyboard()
+                        updateTouchPopupForIme(false, latestInsets)
+                    }
+                    pendingImeHideRunnable = hideTask
+                    mainHandler.postDelayed(hideTask, 150L)
+                }
+            } else if (!lastImeWanted && !manualImeOpen) {
                 touchOverlay?.visibility = View.VISIBLE
                 updateTouchPopupForIme(false, insets)
             }
@@ -2324,12 +2344,22 @@ class HorizonGameActivity : NativeActivity() {
         imeBridgeView = bridge
     }
 
+    private fun applyImeInsetPermille(permille: Int) {
+        val clamped = permille.coerceIn(0, 10000)
+        if (clamped != lastAppliedImePermille) {
+            lastAppliedImePermille = clamped
+            HorizonNativeBridge.setImeInsetPermille(clamped)
+        }
+    }
+
     private fun updateTouchPopupForIme(
         imeActive: Boolean,
         providedInsets: WindowInsetsCompat? = null,
     ) {
         // Keep touch controls above the soft keyboard visible while clipping the popup window
         // cleanly at the top edge of the IME so the keyboard ALWAYS renders on top and receives taps.
+        // Always derive IME insets exclusively from window.decorView (never from popupRoot, whose
+        // bounds shrink when clipped and would otherwise report imeBottom=0 in a feedback loop).
         touchOverlay?.setImeActive(imeActive)
         if (activityResumed && !isFinishing && !isDestroyed && (touchPopup == null || touchPopup?.isShowing != true)) {
             ensureTouchControlsPopup()
@@ -2345,20 +2375,30 @@ class HorizonGameActivity : NativeActivity() {
         } else {
             0
         }
-        HorizonNativeBridge.setImeInsetPermille(imePermille)
+        applyImeInsetPermille(imePermille)
         val popup = touchPopup ?: return
         if (!popup.isShowing) return
         if (fullW <= 0 || fullH <= 0) return
         touchOverlay?.setFullScreenHeightPx(fullH)
         val minOverlayH = (80f * resources.displayMetrics.density).toInt().coerceAtLeast(1)
         val targetH = if (imeActuallyVisible && imeBottom < fullH - minOverlayH) (fullH - imeBottom) else fullH
-        runCatching {
-            popup.isClippingEnabled = imeActuallyVisible
-            popup.update(0, 0, fullW, targetH)
+        if (lastAppliedPopupWidth != fullW ||
+            lastAppliedPopupHeight != targetH ||
+            lastAppliedPopupClipping != imeActuallyVisible
+        ) {
+            lastAppliedPopupWidth = fullW
+            lastAppliedPopupHeight = targetH
+            lastAppliedPopupClipping = imeActuallyVisible
+            runCatching {
+                popup.isClippingEnabled = imeActuallyVisible
+                popup.update(0, 0, fullW, targetH)
+            }
         }
     }
 
     fun showGameSoftKeyboard() {
+        pendingImeHideRunnable?.let { mainHandler.removeCallbacks(it) }
+        pendingImeHideRunnable = null
         syncAndroidClipboardToNative()
         imeWasVisibleSinceRequest = false
         ensureImeBridgeView()
@@ -2408,6 +2448,8 @@ class HorizonGameActivity : NativeActivity() {
     }
 
     fun hideGameSoftKeyboard() {
+        pendingImeHideRunnable?.let { mainHandler.removeCallbacks(it) }
+        pendingImeHideRunnable = null
         manualImeOpen = false
         lastImeWanted = false
         imeWasVisibleSinceRequest = false
@@ -2425,6 +2467,9 @@ class HorizonGameActivity : NativeActivity() {
         }
         if (activityResumed && !isFinishing && !isDestroyed) {
             ensureTouchControlsPopup()
+            updateTouchPopupForIme(false)
+        } else {
+            applyImeInsetPermille(0)
         }
         enableImmersiveFullscreen()
     }
@@ -2449,7 +2494,9 @@ class HorizonGameActivity : NativeActivity() {
             return
         }
         runCatching { existingPopup?.dismiss() }
+        lastAppliedPopupWidth = -1
         lastAppliedPopupHeight = -1
+        lastAppliedPopupClipping = null
         val globalSettings = TouchControlsManager.loadGlobalSettings(this)
         val activeLayout = TouchControlsManager.loadLayout(this, globalSettings.activeLayoutName)
         val overlay = TouchControlsOverlay(
@@ -2506,12 +2553,6 @@ class HorizonGameActivity : NativeActivity() {
         val root = FrameLayout(this).also { container ->
             container.setOnGenericMotionListener { _, ev ->
                 gamepadProcessor?.handleMotionEvent(ev) == true
-            }
-            ViewCompat.setOnApplyWindowInsetsListener(container) { _, insets ->
-                if (lastImeWanted) {
-                    updateTouchPopupForIme(true, insets)
-                }
-                insets
             }
             popupRoot = container
         }
@@ -3487,6 +3528,12 @@ class HorizonGameActivity : NativeActivity() {
         gamepadProcessor?.stop()
         hardwareInputDetector?.stop()
         stopAudioThread()
+        pendingImeHideRunnable?.let { mainHandler.removeCallbacks(it) }
+        pendingImeHideRunnable = null
+        lastAppliedPopupWidth = -1
+        lastAppliedPopupHeight = -1
+        lastAppliedPopupClipping = null
+        applyImeInsetPermille(0)
         mainHandler.removeCallbacks(imePollRunnable)
         flushQuickPrefsNow()
         runCatching { quickSettingsDialog?.dismiss() }
