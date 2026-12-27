@@ -691,9 +691,17 @@ pub struct DmodHostState {
     pub targeted_block: [i32; 5],
     pub targeted_face: i32,
     pub targeted_block_name: String,
+    pub targeted_block_state: String,
     pub targeted_entity_id: i32,
     pub targeted_entity_health: f32,
+    pub targeted_entity_max_health: f32,
     pub targeted_entity_name: String,
+    pub targeted_entity_custom_name: String,
+    pub targeted_fluid: [i32; 4],
+    pub targeted_fluid_name: String,
+    pub targeted_fluid_state: String,
+    pub held_item_name: String,
+    pub held_item_count: i32,
     pub biome_name: String,
     pub sky_light: i32,
     pub block_light: i32,
@@ -892,9 +900,17 @@ impl Default for DmodHostState {
             targeted_block: [0; 5],
             targeted_face: 0,
             targeted_block_name: String::new(),
+            targeted_block_state: String::new(),
             targeted_entity_id: -1,
             targeted_entity_health: 0.0,
+            targeted_entity_max_health: 0.0,
             targeted_entity_name: String::new(),
+            targeted_entity_custom_name: String::new(),
+            targeted_fluid: [0; 4],
+            targeted_fluid_name: String::new(),
+            targeted_fluid_state: String::new(),
+            held_item_name: String::new(),
+            held_item_count: 0,
             biome_name: String::from("minecraft:plains"),
             sky_light: 15,
             block_light: 0,
@@ -3206,6 +3222,117 @@ fn add_host_funcs(
             }
             0
         },
+    )?;
+
+    linker.func_wrap(
+        module_name,
+        "get_targeted_entity_max_health",
+        |caller: Caller<'_, DmodHostState>| -> f32 { caller.data().targeted_entity_max_health },
+    )?;
+
+    linker.func_wrap(
+        module_name,
+        "get_targeted_entity_custom_name",
+        |mut caller: Caller<'_, DmodHostState>, out_ptr: i32, out_max: i32| -> i32 {
+            let name = caller.data().targeted_entity_custom_name.clone();
+            if let Some(Extern::Memory(mem)) = caller.get_export("memory") {
+                let bytes = name.as_bytes();
+                let write_len = bytes.len().min(out_max.max(0) as usize);
+                let _ = mem.write(&mut caller, out_ptr as usize, &bytes[..write_len]);
+                return write_len as i32;
+            }
+            0
+        },
+    )?;
+
+    linker.func_wrap(
+        module_name,
+        "get_targeted_block_state",
+        |mut caller: Caller<'_, DmodHostState>, out_ptr: i32, out_max: i32| -> i32 {
+            let props = caller.data().targeted_block_state.clone();
+            if let Some(Extern::Memory(mem)) = caller.get_export("memory") {
+                let bytes = props.as_bytes();
+                let write_len = bytes.len().min(out_max.max(0) as usize);
+                let _ = mem.write(&mut caller, out_ptr as usize, &bytes[..write_len]);
+                return write_len as i32;
+            }
+            0
+        },
+    )?;
+
+    linker.func_wrap(
+        module_name,
+        "get_targeted_fluid_x",
+        |caller: Caller<'_, DmodHostState>| -> i32 {
+            if caller.data().targeted_fluid[0] != 0 { caller.data().targeted_fluid[1] } else { 0 }
+        },
+    )?;
+
+    linker.func_wrap(
+        module_name,
+        "get_targeted_fluid_y",
+        |caller: Caller<'_, DmodHostState>| -> i32 {
+            if caller.data().targeted_fluid[0] != 0 { caller.data().targeted_fluid[2] } else { 0 }
+        },
+    )?;
+
+    linker.func_wrap(
+        module_name,
+        "get_targeted_fluid_z",
+        |caller: Caller<'_, DmodHostState>| -> i32 {
+            if caller.data().targeted_fluid[0] != 0 { caller.data().targeted_fluid[3] } else { 0 }
+        },
+    )?;
+
+    linker.func_wrap(
+        module_name,
+        "get_targeted_fluid_name",
+        |mut caller: Caller<'_, DmodHostState>, out_ptr: i32, out_max: i32| -> i32 {
+            let name = caller.data().targeted_fluid_name.clone();
+            if let Some(Extern::Memory(mem)) = caller.get_export("memory") {
+                let bytes = name.as_bytes();
+                let write_len = bytes.len().min(out_max.max(0) as usize);
+                let _ = mem.write(&mut caller, out_ptr as usize, &bytes[..write_len]);
+                return write_len as i32;
+            }
+            0
+        },
+    )?;
+
+    linker.func_wrap(
+        module_name,
+        "get_targeted_fluid_state",
+        |mut caller: Caller<'_, DmodHostState>, out_ptr: i32, out_max: i32| -> i32 {
+            let props = caller.data().targeted_fluid_state.clone();
+            if let Some(Extern::Memory(mem)) = caller.get_export("memory") {
+                let bytes = props.as_bytes();
+                let write_len = bytes.len().min(out_max.max(0) as usize);
+                let _ = mem.write(&mut caller, out_ptr as usize, &bytes[..write_len]);
+                return write_len as i32;
+            }
+            0
+        },
+    )?;
+
+    linker.func_wrap(
+        module_name,
+        "get_held_item_name",
+        |mut caller: Caller<'_, DmodHostState>, out_ptr: i32, out_max: i32| -> i32 {
+            let name = caller.data().held_item_name.clone();
+            if let Some(Extern::Memory(mem)) = caller.get_export("memory") {
+                let bytes = name.as_bytes();
+                let write_len = bytes.len().min(out_max.max(0) as usize);
+                let _ = mem.write(&mut caller, out_ptr as usize, &bytes[..write_len]);
+                return write_len as i32;
+            }
+            0
+        },
+    )?;
+
+    linker.func_wrap(
+        module_name,
+        "get_held_item_count",
+        |caller: Caller<'_, DmodHostState>| -> i32 { caller.data().held_item_count },
     )?;
 
     linker.func_wrap(
@@ -8981,14 +9108,34 @@ impl DmodManager {
         }
     }
 
+    pub fn drain_hud_items(&mut self) -> Vec<super::dmod_parity::ParityHudItem> {
+        let mut out = Vec::new();
+        for inst in &mut self.instances {
+            if inst.active {
+                out.append(&mut inst.store.data_mut().parity.hud_items);
+            } else {
+                inst.store.data_mut().parity.hud_items.clear();
+            }
+        }
+        out
+    }
+
     pub fn update_world_target(
         &mut self,
         targeted_block: [i32; 5],
         targeted_face: i32,
         targeted_block_name: String,
+        targeted_block_state: String,
         targeted_entity_id: i32,
         targeted_entity_health: f32,
+        targeted_entity_max_health: f32,
         targeted_entity_name: String,
+        targeted_entity_custom_name: String,
+        targeted_fluid: [i32; 4],
+        targeted_fluid_name: String,
+        targeted_fluid_state: String,
+        held_item_name: String,
+        held_item_count: i32,
         biome_name: String,
         sky_light: i32,
         block_light: i32,
@@ -8998,9 +9145,17 @@ impl DmodManager {
             d.targeted_block = targeted_block;
             d.targeted_face = targeted_face;
             d.targeted_block_name = targeted_block_name.clone();
+            d.targeted_block_state = targeted_block_state.clone();
             d.targeted_entity_id = targeted_entity_id;
             d.targeted_entity_health = targeted_entity_health;
+            d.targeted_entity_max_health = targeted_entity_max_health;
             d.targeted_entity_name = targeted_entity_name.clone();
+            d.targeted_entity_custom_name = targeted_entity_custom_name.clone();
+            d.targeted_fluid = targeted_fluid;
+            d.targeted_fluid_name = targeted_fluid_name.clone();
+            d.targeted_fluid_state = targeted_fluid_state.clone();
+            d.held_item_name = held_item_name.clone();
+            d.held_item_count = held_item_count;
             d.biome_name = biome_name.clone();
             d.sky_light = sky_light;
             d.block_light = block_light;

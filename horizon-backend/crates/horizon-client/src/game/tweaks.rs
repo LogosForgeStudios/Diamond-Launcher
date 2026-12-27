@@ -691,21 +691,75 @@ impl Game<'_> {
         }
         let mut t_block = [0i32; 5];
         let mut t_face = 0i32;
-        let t_bname = String::new();
-        if self.screen == Screen::Playing
-            && let Some(hit) = self.pick()
-        {
-            let state = self.world.block(hit.pos[0], hit.pos[1], hit.pos[2]);
-            t_block = [1, hit.pos[0], hit.pos[1], hit.pos[2], state.0 as i32];
-            t_face = match hit.face {
-                [0, -1, 0] => 0,
-                [0, 1, 0] => 1,
-                [0, 0, -1] => 2,
-                [0, 0, 1] => 3,
-                [-1, 0, 0] => 4,
-                [1, 0, 0] => 5,
-                _ => 1,
-            };
+        let mut t_bname = String::new();
+        let mut t_bstate = String::new();
+        let mut t_fluid = [0i32; 4];
+        let mut t_fname = String::new();
+        let mut t_fstate = String::new();
+        if self.screen == Screen::Playing {
+            let block_hit = self.pick();
+            if let Some(hit) = block_hit {
+                let state = self.world.block(hit.pos[0], hit.pos[1], hit.pos[2]);
+                t_block = [1, hit.pos[0], hit.pos[1], hit.pos[2], state.0 as i32];
+                t_face = match hit.face {
+                    [0, -1, 0] => 0,
+                    [0, 1, 0] => 1,
+                    [0, 0, -1] => 2,
+                    [0, 0, 1] => 3,
+                    [-1, 0, 0] => 4,
+                    [1, 0, 0] => 5,
+                    _ => 1,
+                };
+                if let Some(s) = self.pack.assets.registry.state(state) {
+                    t_bname = s.name.clone();
+                    if !s.properties.is_empty() {
+                        t_bstate = s
+                            .properties
+                            .iter()
+                            .map(|(k, v)| format!("{k}={v}"))
+                            .collect::<Vec<_>>()
+                            .join(",");
+                    }
+                }
+            }
+            if let Some((origin, dir)) = self.aim() {
+                let max_reach = if let Some(hit) = block_hit {
+                    ((0..3)
+                        .map(|i| (hit.point[i] - origin[i]).powi(2))
+                        .sum::<f64>()
+                        .sqrt())
+                    .min(5.0)
+                } else {
+                    5.0
+                };
+                let mut dist = 0.0;
+                while dist <= max_reach {
+                    let pt: [f64; 3] = std::array::from_fn(|i| origin[i] + dir[i] * dist);
+                    let bp = pt.map(|v| v.floor() as i32);
+                    if let Some((height, _)) = self.fluid_height_of(bp[0], bp[1], bp[2], None)
+                        && pt[1] - f64::from(bp[1]) <= f64::from(height)
+                    {
+                        let f = self.res.facts().get(self.world.block(bp[0], bp[1], bp[2]));
+                        let kind = match f.fluid {
+                            horizon_client::blocks::Fluid::Water => Some("water"),
+                            horizon_client::blocks::Fluid::Lava => Some("lava"),
+                            horizon_client::blocks::Fluid::None => None,
+                        };
+                        if let Some(kind) = kind {
+                            t_fluid = [1, bp[0], bp[1], bp[2]];
+                            if f.fluid_level == 8 && !f.fluid_falling {
+                                t_fname = format!("minecraft:{kind}");
+                                t_fstate = format!("falling={}", f.fluid_falling);
+                            } else {
+                                t_fname = format!("minecraft:flowing_{kind}");
+                                t_fstate = format!("falling={},level={}", f.fluid_falling, f.fluid_level);
+                            }
+                        }
+                        break;
+                    }
+                    dist += 0.05;
+                }
+            }
         }
         let mut biome_name = String::from("minecraft:plains");
         let mut biome_id: i32 = 0;
@@ -729,19 +783,39 @@ impl Game<'_> {
             }
         }
         self.dmod.sync_freeze_and_biome(freeze_ticks, biome_id, biome_temp);
-        let (t_eid, t_ehealth, t_ename) = self
+        let (t_eid, t_ehealth, t_emax_health, t_ename, t_ecustom) = self
             .mob_hit()
             .filter(|&(_, dist, _)| self.before_block(dist))
             .and_then(|(idx, _, _)| self.mobs.get(idx))
-            .map(|mob| (mob.id as i32, mob.health, mob.kind.id.to_string()))
-            .unwrap_or((-1, 0.0, String::new()));
+            .map(|mob| {
+                (
+                    mob.id as i32,
+                    mob.health,
+                    mob.attrs.max_health,
+                    mob.kind.id.to_string(),
+                    mob.custom_name.clone().unwrap_or_default(),
+                )
+            })
+            .unwrap_or((-1, 0.0, 0.0, String::new(), String::new()));
+        let (held_name, held_count) = self
+            .held()
+            .map(|s| (s.item.to_string(), s.count as i32))
+            .unwrap_or_else(|| (String::new(), 0));
         self.dmod.update_world_target(
             t_block,
             t_face,
             t_bname,
+            t_bstate,
             t_eid,
             t_ehealth,
+            t_emax_health,
             t_ename,
+            t_ecustom,
+            t_fluid,
+            t_fname,
+            t_fstate,
+            held_name,
+            held_count,
             biome_name,
             15,
             0,

@@ -6594,6 +6594,29 @@ impl Game<'_> {
                 batch.scale_since(start, t.x, t.y, t.scale, t.scale);
             }
         }
+        let dmod_items = self.dmod.drain_hud_items();
+        if !self.ui.hide_gui {
+            for item in dmod_items {
+                if item.item_id.is_empty() {
+                    continue;
+                }
+                let full_id = if item.item_id.contains(':') {
+                    item.item_id
+                } else {
+                    format!("minecraft:{}", item.item_id)
+                };
+                let count = item.count.max(1) as u32;
+                let stack = ItemStack::new(&full_id, count);
+                let start = batch.vertices.len();
+                self.draw_item(batch, &stack, item.x, item.y);
+                if count > 1 {
+                    self.draw_item_decorations(batch, &stack, item.x, item.y, None);
+                }
+                if item.scale > 0.0 && (item.scale - 1.0).abs() > 0.001 {
+                    batch.scale_since(start, item.x, item.y, item.scale, item.scale);
+                }
+            }
+        }
         for btn in self.dmod.screen_buttons() {
             batch.fill(&self.gui.atlas, btn.x, btn.y, btn.w, btn.h, 0xCC2A2A2A);
             batch.fill(&self.gui.atlas, btn.x, btn.y, btn.w, 1.0, 0xFF909090);
