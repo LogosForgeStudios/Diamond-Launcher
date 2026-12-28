@@ -6,11 +6,12 @@ DiamondAPI v8 unifies in-game screens, launcher Material 3 Expressive settings, 
 
 ### Registering Native Menu Entries (`v8`)
 
-- **`screen_register_menu_entry(screen_id_ptr, screen_id_len, entry_id_ptr, entry_id_len, label_ptr, label_len, icon_ptr, icon_len, order) -> i32`**
-  - Injects a native button/entry into a target menu screen (for example `"title"`, `"pause"`, `"options"`, or `"video_settings"`).
-  - `order: i32` controls deterministic placement relative to other mod entries (lower values appear earlier).
-  - When the player taps or clicks the registered entry, the runtime invokes `dmod_on_screen_button` with the matching button/entry ID.
-  - Returns `1` on success, `0` or negative on invalid screen/duplicate ID.
+- **`screen_register_menu_entry(screen_ptr: i32, screen_len: i32, id_ptr: i32, id_len: i32, label_ptr: i32, label_len: i32, cb_ptr: i32, cb_len: i32) -> i32`**
+  - Injects a native button into a supported menu screen: `"pause"` (Pause Menu / `Screen::Paused`) or `"options"` / `"video"` (Options & Video Settings / `Screen::Options`).
+  - **Layout & ordering:** Buttons render in a top-right vertical column (`120 × 20` logical px), sorted by `(order, id)` (default `order = 0` → alphabetical by `id`). Re-registering the same `(screen, id)` replaces the existing entry in place (useful for updating labels dynamically).
+  - **Callback signature:** `cb_ptr` / `cb_len` names an exported WASM function with exact signature `#[no_mangle] pub extern "C" fn my_callback()` (`() -> ()`, invoked directly via `get_typed_func::<(), ()>` — **not** `dmod_on_screen_button`).
+  - **Android touch support:** Automatic on `Screen::Paused` — direct finger taps, the virtual touch cursor, and hardware mouse clicks all hit-test `dmod_dynamic_menu_hitboxes` with no extra touch code required.
+  - Returns `1` on success, `0` on failure.
 
 ### Custom Screens & Container Menus
 

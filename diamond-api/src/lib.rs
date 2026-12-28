@@ -126,6 +126,27 @@ extern "C" {
     fn get_targeted_entity_id() -> i32;
     fn get_targeted_entity_health() -> f32;
     fn get_targeted_entity_name(out_ptr: *mut u8, out_max: i32) -> i32;
+    fn get_targeted_block_state(out_ptr: *mut u8, out_max: i32) -> i32;
+    fn get_targeted_entity_max_health() -> f32;
+    fn get_targeted_entity_custom_name(out_ptr: *mut u8, out_max: i32) -> i32;
+    fn get_targeted_fluid_x() -> i32;
+    fn get_targeted_fluid_y() -> i32;
+    fn get_targeted_fluid_z() -> i32;
+    fn get_targeted_fluid_name(out_ptr: *mut u8, out_max: i32) -> i32;
+    fn get_targeted_fluid_state(out_ptr: *mut u8, out_max: i32) -> i32;
+    fn get_held_item_name(out_ptr: *mut u8, out_max: i32) -> i32;
+    fn get_held_item_count() -> i32;
+    fn hud_item(x: f32, y: f32, scale: f32, id_ptr: *const u8, id_len: i32, count: i32);
+    fn screen_register_menu_entry(
+        screen_ptr: *const u8,
+        screen_len: i32,
+        id_ptr: *const u8,
+        id_len: i32,
+        label_ptr: *const u8,
+        label_len: i32,
+        cb_ptr: *const u8,
+        cb_len: i32,
+    ) -> i32;
     fn get_sky_light_level() -> i32;
     fn get_block_light_level() -> i32;
     fn get_biome_name(out_ptr: *mut u8, out_max: i32) -> i32;
@@ -667,6 +688,111 @@ impl Diamond {
         let mut buf = [0u8; 4096];
         let n = unsafe { dmod_list_self_assets(buf.as_mut_ptr(), buf.len() as i32) };
         if n > 0 { String::from_utf8_lossy(&buf[..n as usize]).into_owned() } else { String::new() }
+    }
+    // Jade / Block-Info, Entity, Fluid & Held-Item Extensions (MC 26.4.1)
+    pub fn targeted_block_name() -> String {
+        let mut buf = [0u8; 256];
+        let len = unsafe { get_targeted_block_name(buf.as_mut_ptr(), buf.len() as i32) };
+        if len > 0 {
+            String::from_utf8_lossy(&buf[..len as usize]).into_owned()
+        } else {
+            String::new()
+        }
+    }
+    pub fn targeted_block_state() -> String {
+        let mut buf = [0u8; 256];
+        let len = unsafe { get_targeted_block_state(buf.as_mut_ptr(), buf.len() as i32) };
+        if len > 0 {
+            String::from_utf8_lossy(&buf[..len as usize]).into_owned()
+        } else {
+            String::new()
+        }
+    }
+    pub fn targeted_entity_id() -> i32 {
+        unsafe { get_targeted_entity_id() }
+    }
+    pub fn targeted_entity_health() -> f32 {
+        unsafe { get_targeted_entity_health() }
+    }
+    pub fn targeted_entity_max_health() -> f32 {
+        unsafe { get_targeted_entity_max_health() }
+    }
+    pub fn targeted_entity_name() -> String {
+        let mut buf = [0u8; 256];
+        let len = unsafe { get_targeted_entity_name(buf.as_mut_ptr(), buf.len() as i32) };
+        if len > 0 {
+            String::from_utf8_lossy(&buf[..len as usize]).into_owned()
+        } else {
+            String::new()
+        }
+    }
+    pub fn targeted_entity_custom_name() -> String {
+        let mut buf = [0u8; 256];
+        let len = unsafe { get_targeted_entity_custom_name(buf.as_mut_ptr(), buf.len() as i32) };
+        if len > 0 {
+            String::from_utf8_lossy(&buf[..len as usize]).into_owned()
+        } else {
+            String::new()
+        }
+    }
+    pub fn targeted_fluid_pos() -> (i32, i32, i32) {
+        unsafe { (get_targeted_fluid_x(), get_targeted_fluid_y(), get_targeted_fluid_z()) }
+    }
+    pub fn targeted_fluid_name() -> String {
+        let mut buf = [0u8; 256];
+        let len = unsafe { get_targeted_fluid_name(buf.as_mut_ptr(), buf.len() as i32) };
+        if len > 0 {
+            String::from_utf8_lossy(&buf[..len as usize]).into_owned()
+        } else {
+            String::new()
+        }
+    }
+    pub fn targeted_fluid_state() -> String {
+        let mut buf = [0u8; 256];
+        let len = unsafe { get_targeted_fluid_state(buf.as_mut_ptr(), buf.len() as i32) };
+        if len > 0 {
+            String::from_utf8_lossy(&buf[..len as usize]).into_owned()
+        } else {
+            String::new()
+        }
+    }
+    pub fn held_item_name() -> String {
+        let mut buf = [0u8; 256];
+        let len = unsafe { get_held_item_name(buf.as_mut_ptr(), buf.len() as i32) };
+        if len > 0 {
+            String::from_utf8_lossy(&buf[..len as usize]).into_owned()
+        } else {
+            String::new()
+        }
+    }
+    pub fn held_item_count() -> i32 {
+        unsafe { get_held_item_count() }
+    }
+    pub fn hud_item(x: f32, y: f32, scale: f32, item_id: &str, count: i32) {
+        unsafe { hud_item(x, y, scale, item_id.as_ptr(), item_id.len() as i32, count) }
+    }
+    /// Register or update a native button on a built-in Horizon screen.
+    /// `screen`: `"pause"` (Pause Menu) or `"options"` / `"video"` (Options).
+    /// `callback_export`: exact name of an exported `pub extern "C" fn()` WASM function.
+    /// Android touch taps, virtual cursor clicks, and mouse left-clicks are handled automatically.
+    pub fn register_menu_entry(
+        screen: &str,
+        id: &str,
+        label: &str,
+        callback_export: &str,
+    ) -> bool {
+        unsafe {
+            screen_register_menu_entry(
+                screen.as_ptr(),
+                screen.len() as i32,
+                id.as_ptr(),
+                id.len() as i32,
+                label.as_ptr(),
+                label.len() as i32,
+                callback_export.as_ptr(),
+                callback_export.len() as i32,
+            ) != 0
+        }
     }
 }
 

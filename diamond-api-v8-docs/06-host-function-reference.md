@@ -1,6 +1,6 @@
 # 06 — Complete Host Function & Callback Reference (v4–v8)
 
-Complete reference of all **437 `diamond.*` host imports** (416 v4–v7 + 21 v8) and **95 `dmod_*` WASM exports** recognized by DiamondAPI 1.0.100 (`DmodValidator.CURRENT_API_VERSION_STR == "1.0.100"`).
+Categorized reference of **447 documented `diamond.*` host imports** (416 v4–v7 + 31 v8/1.0.1.00; 486 total in the interactive portal) and **95 `dmod_*` WASM exports** recognized by DiamondAPI **1.0.1.00** (Minecraft 26.4.1, `CURRENT_API_VERSION_CODE == 100101`).
 
 ## Part 1 — `diamond.*` Host Imports
 
@@ -204,7 +204,7 @@ Complete reference of all **437 `diamond.*` host imports** (416 v4–v7 + 21 v8)
 | `open_menu` | `(player_id: i32, menu_id: i32, ml: i32, extra_data: i32, el: i32) -> i32` | v4–v7 |
 | `register_menu_type` | `(id_ptr: i32, id_len: i32, slot_count: i32, cols: i32) -> i32` | v4–v7 |
 | `screen_add_button` | `(id: i32, x: f32, y: f32, w: f32, h: f32, lbl_p: i32, lbl_l: i32) -> ()` | v4–v7 |
-| `screen_register_menu_entry` | `(screen_id_ptr: i32, screen_id_len: i32, entry_id_ptr: i32, entry_id_len: i32, label_ptr: i32, label_len: i32, icon_ptr: i32, icon_len: i32, order: i32) -> i32` | v8 |
+| `screen_register_menu_entry` | `(screen_ptr: i32, screen_len: i32, id_ptr: i32, id_len: i32, label_ptr: i32, label_len: i32, cb_ptr: i32, cb_len: i32) -> i32` | v8 |
 | `set_container_input_policy` | `(flags: i32) -> i32` | v4–v7 |
 | `set_custom_menu_slot` | `(slot_idx: i32, item_ptr: i32, item_len: i32, count: i32, argb: i32) -> i32` | v4–v7 |
 | `set_custom_menu_title` | `(title_ptr: i32, title_len: i32) -> i32` | v4–v7 |
@@ -250,7 +250,7 @@ Complete reference of all **437 `diamond.*` host imports** (416 v4–v7 + 21 v8)
 | `register_setting_toggle` | `(id: i32, label: i32, ll: i32, default_on: i32) -> ()` | v4–v7 |
 | `update_setting_button` | `(btn_id: i32, label_ptr: i32, label_len: i32) -> ()` | v4–v7 |
 
-### World, Blocks, Fluids & Environment (37)
+### World, Blocks, Fluids & Environment (43)
 
 | Function | Signature | API |
 | :--- | :--- | :---: |
@@ -272,7 +272,13 @@ Complete reference of all **437 `diamond.*` host imports** (416 v4–v7 + 21 v8)
 | `get_targeted_block_name` | `(out_ptr: i32, out_max: i32) -> i32` | v4–v7 |
 | `get_targeted_block_x` | `() -> i32` | v4–v7 |
 | `get_targeted_block_y` | `() -> i32` | v4–v7 |
+| `get_targeted_block_state` | `(out_ptr: i32, out_max: i32) -> i32` | v8 |
 | `get_targeted_block_z` | `() -> i32` | v4–v7 |
+| `get_targeted_fluid_name` | `(out_ptr: i32, out_max: i32) -> i32` | v8 |
+| `get_targeted_fluid_state` | `(out_ptr: i32, out_max: i32) -> i32` | v8 |
+| `get_targeted_fluid_x` | `() -> i32` | v8 |
+| `get_targeted_fluid_y` | `() -> i32` | v8 |
+| `get_targeted_fluid_z` | `() -> i32` | v8 |
 | `get_world_time` | `() -> i64` | v4–v7 |
 | `is_chunk_loaded` | `(cx: i32, cz: i32) -> i32` | v4–v7 |
 | `is_hardcore` | `() -> i32` | v4–v7 |
@@ -346,7 +352,7 @@ Complete reference of all **437 `diamond.*` host imports** (416 v4–v7 + 21 v8)
 | `transfer_move_resource` | `(tx_id: i32, _kind: i32, src: i64, dst: i64, rp: i32, rl: i32, max_amt: i64) -> i64` | v4–v7 |
 | `transfer_set_pool` | `(pool_id: i64, capacity: i64, rp: i32, rl: i32, amount: i64) -> i32` | v4–v7 |
 
-### Players & Entities (67)
+### Players & Entities (71)
 
 | Function | Signature | API |
 | :--- | :--- | :---: |
@@ -374,6 +380,8 @@ Complete reference of all **437 `diamond.*` host imports** (416 v4–v7 + 21 v8)
 | `get_entity_uuid` | `(entity_id: i32, out_ptr: i32) -> i32` | v4–v7 |
 | `get_entity_vel` | `(entity_id: i32, out_ptr: i32) -> i32` | v4–v7 |
 | `get_held_food_info` | `(hand: i32, out_ptr: i32) -> i32` | v4–v7 |
+| `get_held_item_count` | `() -> i32` | v8 |
+| `get_held_item_name` | `(out_ptr: i32, out_max: i32) -> i32` | v8 |
 | `get_nearby_entity_count` | `() -> i32` | v4–v7 |
 | `get_nearby_entity_ids` | `(radius: f32, filter_mask: i32, out_ptr: i32, max_count: i32) -> i32` | v4–v7 |
 | `get_nearby_player_ids` | `(radius: f32, out_ptr: i32, max_count: i32) -> i32` | v4–v7 |
@@ -397,6 +405,8 @@ Complete reference of all **437 `diamond.*` host imports** (416 v4–v7 + 21 v8)
 | `get_player_xp_progress` | `() -> f32` | v4–v7 |
 | `get_targeted_entity_health` | `() -> f32` | v4–v7 |
 | `get_targeted_entity_id` | `() -> i32` | v4–v7 |
+| `get_targeted_entity_custom_name` | `(out_ptr: i32, out_max: i32) -> i32` | v8 |
+| `get_targeted_entity_max_health` | `() -> f32` | v8 |
 | `get_targeted_entity_name` | `(out_ptr: i32, out_max: i32) -> i32` | v4–v7 |
 | `has_entity_nametag` | `(entity_id: i32) -> i32` | v4–v7 |
 | `is_burning` | `() -> i32` | v4–v7 |
