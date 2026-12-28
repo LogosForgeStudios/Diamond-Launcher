@@ -101,9 +101,16 @@ class DiamondStorageProvider : DocumentsProvider() {
         val root = HorizonEngine.baseDir(ctx).apply { mkdirs() }
         File(root, "Touch_Controls").mkdirs()
         File(root, "drivers").mkdirs()
-        val instancesDir = File(root, INSTANCES_DIR_NAME).apply { mkdirs() }
-        val activeVersionId = resolveActiveVersionId(ctx)
-        ensureInstanceSubdirs(File(instancesDir, activeVersionId))
+        File(root, INSTANCES_DIR_NAME).apply { mkdirs() }
+        val allInstanceDirs = HorizonEngine.listAllInstanceDirs(ctx)
+        if (allInstanceDirs.isEmpty()) {
+            val activeVersionId = resolveActiveVersionId(ctx)
+            ensureInstanceSubdirs(File(File(root, INSTANCES_DIR_NAME), activeVersionId))
+        } else {
+            allInstanceDirs.forEach { instDir ->
+                ensureInstanceSubdirs(instDir)
+            }
+        }
         return root
     }
 

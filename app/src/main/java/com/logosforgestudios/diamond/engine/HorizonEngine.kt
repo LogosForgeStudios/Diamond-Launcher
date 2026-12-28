@@ -513,14 +513,11 @@ class HorizonEngine(context: Context) {
         return if (exists) raw else "default"
     }
 
-    fun instanceDirFor(versionId: String, instanceId: String): File {
-        val cleanId = instanceId.trim()
-        return if (cleanId.isEmpty() || cleanId == "default") {
-            versionBaseDir(versionId)
-        } else {
-            File(versionBaseDir(versionId), "custom/$cleanId")
-        }
-    }
+    fun instanceFolderNameFor(versionId: String, instanceId: String): String =
+        Companion.instanceFolderNameFor(versionId, instanceId)
+
+    fun instanceDirFor(versionId: String, instanceId: String): File =
+        Companion.resolveInstanceDir(appContext, versionId, instanceId)
 
     fun instanceRootDir(versionId: String = selectedGameVersion().versionName): File =
         instanceDirFor(versionId, activeInstanceIdFor(versionId))
@@ -582,7 +579,12 @@ class HorizonEngine(context: Context) {
             put("versionId", versionId)
             put("instances", arr)
         }
-        file.writeText(payload.toString(2), StandardCharsets.UTF_8)
+        val tmp = File(file.parentFile, "${file.name}.tmp")
+        tmp.writeText(payload.toString(2), StandardCharsets.UTF_8)
+        if (!tmp.renameTo(file)) {
+            file.writeText(payload.toString(2), StandardCharsets.UTF_8)
+            tmp.delete()
+        }
     }
 
     fun getActiveInstance(versionId: String = selectedGameVersion().versionName): VersionInstance {
@@ -613,14 +615,25 @@ class HorizonEngine(context: Context) {
     ): VersionInstance {
         val cleanName = rawName.trim().ifBlank { "$versionId Custom" }
         val existing = listInstancesForVersion(versionId).filterNot { it.isDefault }
-        val slugBase = cleanName.lowercase(Locale.US)
+        val versionSlug = versionId.lowercase(Locale.US)
             .replace(Regex("[^a-z0-9]+"), "_")
             .trim('_')
-            .ifBlank { "instance" }
-            .take(28)
+        val rawSlug = cleanName.lowercase(Locale.US)
+            .replace(Regex("[^a-z0-9]+"), "_")
+            .trim('_')
+        val strippedSlug = if (versionSlug.isNotEmpty() && rawSlug.startsWith("${versionSlug}_")) {
+            rawSlug.removePrefix("${versionSlug}_").trim('_')
+        } else {
+            rawSlug
+        }
+        val slugBase = strippedSlug.ifBlank { "instance" }.take(28)
         var candidateId = slugBase
         var suffix = 2
-        while (candidateId == "default" || existing.any { it.id == candidateId }) {
+        while (
+            candidateId == "default" ||
+            existing.any { it.id == candidateId } ||
+            File(rootDir, "instances/${instanceFolderNameFor(versionId, candidateId)}").exists()
+        ) {
             candidateId = "${slugBase}_$suffix"
             suffix++
         }
@@ -638,21 +651,14 @@ class HorizonEngine(context: Context) {
             HorizonSettings(selectedProtocolId = DiamondGameVersion.fromVersionId(versionId).protocolId)
         }
         saveCustomInstancesManifest(versionId, existing + created)
-        val dir = instanceDirFor(versionId, created.id)
-        dir.mkdirs()
-        File(dir, "saves").mkdirs()
-        File(dir, PackKind.MOD.folderName).mkdirs()
-        File(dir, PackKind.RESOURCE.folderName).mkdirs()
-        File(dir, PackKind.SHADER.folderName).mkdirs()
-        File(dir, "config").mkdirs()
-        File(dir, "screenshots").mkdirs()
-        File(dir, "logs").mkdirs()
-        File(dir, "crash-reports").mkdirs()
         prefs.edit().putString("active_instance_$versionId", created.id).apply()
+        ensureInstanceDirectories(versionId)
         invalidatePacksCache()
         cachedModSettingsRef.set(null)
         cachedSettingsRef.set(null)
         saveSettings(currentSettings.copy(selectedProtocolId = DiamondGameVersion.fromVersionId(versionId).protocolId))
+        syncHorizonModsTxt()
+        persistSelectedVersionProfile(DiamondGameVersion.fromVersionId(versionId))
         return created
     }
 
@@ -673,9 +679,13 @@ class HorizonEngine(context: Context) {
         val subDirs = listOf(
             "saves",
             PackKind.MOD.folderName,
+            "horizon-mods",
+            "diamond-mods",
+            "horizon-native-mods",
             PackKind.RESOURCE.folderName,
             PackKind.SHADER.folderName,
             "config",
+            "screenshots",
         )
         for (sub in subDirs) {
             val s = File(srcDir, sub)
@@ -689,6 +699,10 @@ class HorizonEngine(context: Context) {
             "options.txt",
             "horizon-graphics.txt",
             "horizon-mods.txt",
+            "diamond-mods.txt",
+            "horizon-player.txt",
+            "horizon-skin.png",
+            "servers.dat",
         )
         for (cf in configFiles) {
             val s = File(srcDir, cf)
@@ -700,6 +714,8 @@ class HorizonEngine(context: Context) {
         cachedModSettingsRef.set(null)
         cachedSettingsRef.set(null)
         loadSettings()
+        syncHorizonModsTxt()
+        persistSelectedVersionProfile(DiamondGameVersion.fromVersionId(versionId))
         return created
     }
 
@@ -707,11 +723,16 @@ class HorizonEngine(context: Context) {
         if (instanceId == "default") return false
         val custom = listInstancesForVersion(versionId).filterNot { it.isDefault }
         if (custom.none { it.id == instanceId }) return false
+        val wasActive = activeInstanceIdFor(versionId) == instanceId
+        val dir = instanceDirFor(versionId, instanceId)
+        val legacyDir = File(versionBaseDir(versionId), "custom/$instanceId")
         val remaining = custom.filterNot { it.id == instanceId }
         saveCustomInstancesManifest(versionId, remaining)
-        val dir = instanceDirFor(versionId, instanceId)
         runCatching { dir.deleteRecursively() }
-        if (activeInstanceIdFor(versionId) == instanceId) {
+        if (legacyDir.exists() && legacyDir != dir) {
+            runCatching { legacyDir.deleteRecursively() }
+        }
+        if (wasActive) {
             selectInstance(versionId, "default")
         }
         return true
@@ -856,12 +877,28 @@ class HorizonEngine(context: Context) {
         val horizonStamp = File(resDir, "horizon-prepare.json")
         val soundsJson = File(resDir, "assets/minecraft/sounds.json")
         val stoneBs = File(resDir, "assets/minecraft/blockstates/stone.json")
-        val baseTablesReady = horizonResources.isFile && horizonStamp.isFile && soundsJson.isFile
+        val baseTablesReady = horizonResources.isFile && (horizonStamp.isFile || soundsJson.isFile)
         return if (versionId == DiamondGameVersion.V26_3.versionName || versionId == DiamondGameVersion.V26_4.versionName || versionId == DiamondGameVersion.V26_4_1.versionName) {
             baseTablesReady && stoneBs.isFile
         } else {
             baseTablesReady
         }
+    }
+
+    /**
+     * If the version's JAR, JSON, and asset index are already on disk (`isVersionInstalled`),
+     * automatically restores any missing extracted resource tables locally without forcing
+     * the user to re-download the entire Mojang asset set.
+     */
+    fun ensurePreparedFromLocalIfInstalled(versionId: String = selectedGameVersion().versionName): Boolean {
+        if (isVersionPrepared(versionId)) return true
+        if (!isVersionInstalled(versionId)) return false
+        val resDir = resourcesDirFor(versionId)
+        if (!File(resDir, "horizon-resources.json").isFile) {
+            extractBundledExporterTablesIfPresent(resDir, versionId)
+        }
+        extractClientAssetsAndSounds(versionId)
+        return isVersionPrepared(versionId)
     }
 
     fun getVersionProfile(version: DiamondGameVersion): VersionProfile {
@@ -889,6 +926,8 @@ class HorizonEngine(context: Context) {
         ensureInstanceDirectories(version.versionName)
         invalidatePacksCache()
         cachedModSettingsRef.set(null)
+        cachedSettingsRef.set(null)
+        prefs.edit().putInt("selectedProtocolId", version.protocolId).apply()
         val current = loadSettings()
         if (current.selectedProtocolId != version.protocolId) {
             saveSettings(current.copy(selectedProtocolId = version.protocolId))
@@ -4637,14 +4676,101 @@ data class VerificationAuditReport(
             ClassicBiomeSpec("the_void", 0.5, 0.5, false, 8103167, 12638463, 4159204, 329011),
         )
 
-        fun instanceDir(context: Context, versionId: String = resolveSelectedVersionId(context)): File =
+        fun versionBaseDir(context: Context, versionId: String = resolveSelectedVersionId(context)): File =
             File(baseDir(context), "instances/$versionId").apply { mkdirs() }
+
+        fun instanceFolderNameFor(versionId: String, instanceId: String): String {
+            val cleanId = instanceId.trim()
+            return if (cleanId.isEmpty() || cleanId == "default") {
+                versionId
+            } else {
+                "${versionId}_$cleanId"
+            }
+        }
+
+        private fun migrateLegacyCustomInstanceIfNeeded(context: Context, versionId: String, cleanId: String, targetDir: File) {
+            val legacyDir = File(File(baseDir(context), "instances/$versionId"), "custom/$cleanId")
+            if (legacyDir.isDirectory && !targetDir.exists()) {
+                targetDir.parentFile?.mkdirs()
+                val moved = runCatching { legacyDir.renameTo(targetDir) }.getOrDefault(false)
+                if (!moved) {
+                    runCatching {
+                        legacyDir.copyRecursively(targetDir, overwrite = true)
+                        legacyDir.deleteRecursively()
+                    }
+                }
+                val customParent = legacyDir.parentFile
+                if (customParent != null && customParent.isDirectory && customParent.listFiles().isNullOrEmpty()) {
+                    runCatching { customParent.delete() }
+                }
+            }
+        }
+
+        fun resolveInstanceDir(context: Context, versionId: String, instanceId: String): File {
+            val cleanId = instanceId.trim()
+            if (cleanId.isEmpty() || cleanId == "default") {
+                return File(baseDir(context), "instances/$versionId")
+            }
+            val topDir = File(baseDir(context), "instances/${instanceFolderNameFor(versionId, cleanId)}")
+            migrateLegacyCustomInstanceIfNeeded(context, versionId, cleanId, topDir)
+            return topDir
+        }
+
+        private fun activeInstanceIdStatic(context: Context, versionId: String): String {
+            val prefs = context.applicationContext.getSharedPreferences("horizon_diamond_prefs", Context.MODE_PRIVATE)
+            val raw = prefs.getString("active_instance_$versionId", "default")?.trim().orEmpty()
+            if (raw.isEmpty() || raw == "default") return "default"
+            val manifest = File(File(baseDir(context), "instances/$versionId"), "instances_manifest.json")
+            if (!manifest.isFile) return "default"
+            val exists = runCatching {
+                val arr = JSONObject(manifest.readText(StandardCharsets.UTF_8)).optJSONArray("instances") ?: JSONArray()
+                (0 until arr.length()).any { i ->
+                    arr.optJSONObject(i)?.optString("id", "")?.trim() == raw
+                }
+            }.getOrDefault(false)
+            return if (exists) raw else "default"
+        }
+
+        fun instanceDir(context: Context, versionId: String = resolveSelectedVersionId(context)): File {
+            val activeId = activeInstanceIdStatic(context, versionId)
+            return resolveInstanceDir(context, versionId, activeId).apply { mkdirs() }
+        }
+
+        fun listAllInstanceDirs(context: Context): List<File> {
+            val instancesRoot = File(baseDir(context), "instances").apply { mkdirs() }
+            val dirs = linkedMapOf<String, File>()
+            val activeVer = resolveSelectedVersionId(context)
+            val versionsToScan = linkedSetOf(activeVer)
+            instancesRoot.listFiles { f -> f.isDirectory }?.forEach { folder ->
+                if (File(folder, "instances_manifest.json").isFile || File(folder, "custom").isDirectory) {
+                    versionsToScan.add(folder.name)
+                }
+            }
+            for (ver in versionsToScan) {
+                val defDir = resolveInstanceDir(context, ver, "default")
+                dirs[defDir.absolutePath] = defDir
+                val manifest = File(File(instancesRoot, ver), "instances_manifest.json")
+                if (manifest.isFile) {
+                    runCatching {
+                        val arr = JSONObject(manifest.readText(StandardCharsets.UTF_8)).optJSONArray("instances") ?: JSONArray()
+                        for (i in 0 until arr.length()) {
+                            val id = arr.optJSONObject(i)?.optString("id", "")?.trim().orEmpty()
+                            if (id.isNotEmpty() && id != "default") {
+                                val cDir = resolveInstanceDir(context, ver, id)
+                                dirs[cDir.absolutePath] = cDir
+                            }
+                        }
+                    }
+                }
+            }
+            return dirs.values.toList()
+        }
 
         fun minecraftDir(context: Context): File =
             File(baseDir(context), "minecraft").apply { mkdirs() }
 
         fun preparedResourcesDir(context: Context, versionId: String = resolveSelectedVersionId(context)): File =
-            File(instanceDir(context, versionId), "resources").apply { mkdirs() }
+            File(versionBaseDir(context, versionId), "resources").apply { mkdirs() }
 
         fun formatBytes(bytes: Long): String {
             return when {

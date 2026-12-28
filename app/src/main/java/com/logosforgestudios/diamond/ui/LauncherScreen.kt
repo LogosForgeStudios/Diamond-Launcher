@@ -526,7 +526,7 @@ fun LauncherScreen(openControlEditorTrigger: Int = 0) {
             RemoteImageCache.configure(context, diskSettings.lowRamImageCache)
             val diskModSettings = engine.loadModSettings()
             val diskAccounts = engine.loadAccounts()
-            val prepared = engine.isVersionPrepared()
+            val prepared = engine.ensurePreparedFromLocalIfInstalled()
             val touchCfg = TouchControlsManager.loadGlobalSettings(context)
             val layouts = TouchControlsManager.listLayouts(context)
             val sizeMib = if (prepared) HorizonEngine.readOrComputeInstallMetrics(context).totalSizeMib else 0f
@@ -637,11 +637,21 @@ fun LauncherScreen(openControlEditorTrigger: Int = 0) {
                     RemoteImageCache.configure(context, refreshedSettings.lowRamImageCache)
                     val refreshedTouch = withContext(Dispatchers.IO) { TouchControlsManager.loadGlobalSettings(context) }
                     val refreshedLayouts = withContext(Dispatchers.IO) { TouchControlsManager.listLayouts(context) }
+                    val refreshedReady = withContext(Dispatchers.IO) { engine.ensurePreparedFromLocalIfInstalled() }
+                    val refreshedSizeMib = if (refreshedReady) {
+                        withContext(Dispatchers.IO) { engine.getInstalledSizeMib() }
+                    } else {
+                        0f
+                    }
                     accountsState = refreshedAcc
                     hasCustomSkin = refreshedSkin
                     settings = refreshedSettings
                     globalTouchSettings = refreshedTouch
                     availableControlLayouts = refreshedLayouts
+                    versionReady = refreshedReady
+                    if (refreshedReady) {
+                        installedSizeMib = refreshedSizeMib
+                    }
                 }
             }
         }
@@ -2876,7 +2886,7 @@ private fun TabContentHost(
                     engine.selectGameVersion(version)
                     engine.invalidatePacksCache()
                     onUpdateSettings(settings.copy(selectedProtocolId = version.protocolId))
-                    onVersionReadyChanged(engine.isVersionPrepared(version.versionName))
+                    onVersionReadyChanged(engine.ensurePreparedFromLocalIfInstalled(version.versionName))
                     onRefreshPacks()
                 },
                 onPlayClick = onPlayClick,
@@ -4718,11 +4728,17 @@ private fun ManagerTabContent(
             confirmButton = {
                 Button(
                     onClick = {
-                        engine.duplicateInstance(selectedVersion.versionName, sourceInst.id, copyName)
-                        instanceRevision += 1
-                        onUpdateSettings(engine.loadSettings())
-                        onForceRefreshPacks()
+                        val targetName = copyName
                         duplicatingInstance = null
+                        managerScope.launch {
+                            val updatedSettings = withContext(Dispatchers.IO) {
+                                engine.duplicateInstance(selectedVersion.versionName, sourceInst.id, targetName)
+                                engine.loadSettings()
+                            }
+                            instanceRevision += 1
+                            onUpdateSettings(updatedSettings)
+                            onForceRefreshPacks()
+                        }
                     },
                     colors = ButtonDefaults.buttonColors(
                         containerColor = GothicSilver,
@@ -4761,11 +4777,17 @@ private fun ManagerTabContent(
             confirmButton = {
                 Button(
                     onClick = {
-                        engine.deleteCustomInstance(selectedVersion.versionName, targetInst.id)
-                        instanceRevision += 1
-                        onUpdateSettings(engine.loadSettings())
-                        onForceRefreshPacks()
+                        val toDelete = targetInst
                         deletingInstance = null
+                        managerScope.launch {
+                            val updatedSettings = withContext(Dispatchers.IO) {
+                                engine.deleteCustomInstance(selectedVersion.versionName, toDelete.id)
+                                engine.loadSettings()
+                            }
+                            instanceRevision += 1
+                            onUpdateSettings(updatedSettings)
+                            onForceRefreshPacks()
+                        }
                     },
                     colors = ButtonDefaults.buttonColors(
                         containerColor = GothicCrimson,
@@ -5369,19 +5391,20 @@ private fun ManagerTabContent(
                 )
 
                 AnimatedContent(
-                    targetState = selectedVersion to categoryIndex,
+                    targetState = Triple(selectedVersion, activeInstance, categoryIndex),
                     transitionSpec = {
                         (fadeIn(animationSpec = subTabFadeSpec) +
                             scaleIn(initialScale = 0.96f, animationSpec = subTabScaleSpec)) togetherWith
                             fadeOut(animationSpec = subTabFadeSpec)
                     },
                     label = "manager_active_instance_pill",
-                ) { (activeVer, activeCatIdx) ->
+                ) { (activeVer, activeInst, activeCatIdx) ->
+                    val folderName = engine.instanceFolderNameFor(activeVer.versionName, activeInst.id)
                     val folderSubtitle = when (activeCatIdx) {
-                        0 -> "instances/${activeVer.versionName}/mods • Isolated mods, worlds & config"
-                        1 -> "instances/${activeVer.versionName}/shaderpacks • Isolated shaders & worlds"
-                        2 -> "instances/${activeVer.versionName}/resourcepacks • Isolated packs & worlds"
-                        else -> "instances/${activeVer.versionName}/saves • Saved worlds & imports"
+                        0 -> "instances/$folderName/mods • Isolated mods, worlds & config"
+                        1 -> "instances/$folderName/shaderpacks • Isolated shaders & worlds"
+                        2 -> "instances/$folderName/resourcepacks • Isolated packs & worlds"
+                        else -> "instances/$folderName/saves • Saved worlds & imports"
                     }
                     Row(
                         modifier = Modifier
@@ -5407,7 +5430,7 @@ private fun ManagerTabContent(
                                     modifier = Modifier.size(13.dp),
                                 )
                                 Text(
-                                    text = "Instance: ${activeVer.versionName}",
+                                    text = "Instance: ${activeInst.name}",
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                     color = GothicSilver,
                                     maxLines = 1,
