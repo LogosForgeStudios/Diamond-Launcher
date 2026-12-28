@@ -66,10 +66,15 @@ pub(super) fn set_up_surface(
     if cfg!(target_os = "android") {
         config.desired_maximum_frame_latency = 2;
     }
-    // Legacy Arm Mali Bifrost/Midgard Vulkan drivers (e.g. Mali-G52 MC2 r26p0)
-    // stall vkAcquireNextImageKHR / BLASTBufferQueue under Mailbox, causing ANRs.
+    // Arm Mali Vulkan drivers on Android (Midgard, Bifrost, and Valhall such as
+    // Mali-G52/G57) can stall vkAcquireNextImageKHR / BLASTBufferQueue under
+    // Mailbox, causing onPause / Input Dispatching ANRs. Force Fifo on Mali.
     let mut caps = caps;
-    if super::flat::is_broken_mali_vulkan(&adapter.get_info()) {
+    let info = adapter.get_info();
+    let is_android_mali = cfg!(target_os = "android")
+        && info.backend == wgpu::Backend::Vulkan
+        && info.name.to_ascii_lowercase().contains("mali");
+    if is_android_mali || super::flat::is_broken_mali_vulkan(&info) {
         caps.present_modes
             .retain(|mode| *mode != wgpu::PresentMode::Mailbox);
     }

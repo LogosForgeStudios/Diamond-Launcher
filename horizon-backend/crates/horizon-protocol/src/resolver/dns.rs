@@ -9,12 +9,49 @@ use std::{
 };
 
 const TYPE_SRV: u16 = 33;
-/// JNDI's `com.sun.jndi.dns.timeout.initial`, per name server.
+/// JNDI's `com.sun.jndi.dns.timeout.initial`, per name server (2 s on Android
+/// where mobile networks frequently exceed 1 s on cold recursive SRV lookups).
+#[cfg(target_os = "android")]
+pub(super) const SERVER_TIMEOUT: Duration = Duration::from_secs(2);
+#[cfg(not(target_os = "android"))]
 pub(super) const SERVER_TIMEOUT: Duration = Duration::from_secs(1);
+
+/// On Android `/etc/resolv.conf` does not exist; read the active network's DNS
+/// servers exported by `HorizonGameActivity` (`HORIZON_DNS_SERVERS`), plus
+/// `/etc/resolv.conf` if present, followed by public recursive fallbacks.
+#[cfg(target_os = "android")]
+pub(super) fn system_name_servers() -> Vec<SocketAddr> {
+    let mut servers = Vec::new();
+    if let Ok(raw) = std::env::var("HORIZON_DNS_SERVERS") {
+        for addr in parse_env_name_servers(&raw) {
+            if !servers.contains(&addr) {
+                servers.push(addr);
+            }
+        }
+    }
+    if let Ok(conf) = std::fs::read_to_string("/etc/resolv.conf") {
+        for addr in name_servers(&conf) {
+            if !servers.contains(&addr) {
+                servers.push(addr);
+            }
+        }
+    }
+    for fallback in [
+        SocketAddr::from(([1, 1, 1, 1], 53)),
+        SocketAddr::from(([8, 8, 8, 8], 53)),
+        SocketAddr::from(([1, 0, 0, 1], 53)),
+        SocketAddr::from(([8, 8, 4, 4], 53)),
+    ] {
+        if !servers.contains(&fallback) {
+            servers.push(fallback);
+        }
+    }
+    servers
+}
 
 /// JNDI reads them from resolv.conf on Unix and from the network adapters on
 /// Windows, where it leaves out the scoped IPv6 ones.
-#[cfg(unix)]
+#[cfg(all(unix, not(target_os = "android")))]
 pub(super) fn system_name_servers() -> Vec<SocketAddr> {
     std::fs::read_to_string("/etc/resolv.conf")
         .map_or_else(|_| Vec::new(), |conf| name_servers(&conf))
@@ -60,6 +97,16 @@ fn name_servers(conf: &str) -> Vec<SocketAddr> {
         .collect()
 }
 
+/// Comma- or whitespace-separated IP addresses from `HORIZON_DNS_SERVERS`.
+#[cfg(any(target_os = "android", test))]
+fn parse_env_name_servers(raw: &str) -> Vec<SocketAddr> {
+    raw.split(|c: char| c == ',' || c.is_whitespace())
+        .filter(|s| !s.is_empty())
+        .filter_map(|tok| tok.split('%').next()?.parse::<std::net::IpAddr>().ok())
+        .map(|ip| SocketAddr::new(ip, 53))
+        .collect()
+}
+
 enum Reply {
     /// The server answered: the first SRV record, if any.
     Answer(Option<(String, u16)>),
@@ -79,9 +126,9 @@ pub(super) fn query_srv(
     let query = encode_query(id, name)?;
     for &server in servers {
         let reply = match ask_udp(server, &query, timeout).map(|reply| parse_reply(id, &reply)) {
-            Some(Reply::Truncated) => ask_tcp(server, &query, timeout)
+            Some(Reply::Truncated) | None => ask_tcp(server, &query, timeout)
                 .map_or(Reply::Unusable, |reply| parse_reply(id, &reply)),
-            reply => reply.unwrap_or(Reply::Unusable),
+            Some(other) => other,
         };
         if let Reply::Answer(srv) = reply {
             return srv;
@@ -308,6 +355,24 @@ mod tests {
                     nameserver  ::1 \nnameserver bogus\noptions ndots:1\n";
         let servers: Vec<String> = name_servers(conf).iter().map(|s| s.to_string()).collect();
         assert_eq!(servers, ["192.168.1.1:53", "[fe80::1]:53", "[::1]:53"]);
+    }
+
+    #[test]
+    fn android_env_name_servers_parsed_in_order() {
+        let raw = "192.168.1.1, fe80::1%wlan0 8.8.8.8,bogus,2606:4700:4700::1111";
+        let servers: Vec<String> = parse_env_name_servers(raw)
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        assert_eq!(
+            servers,
+            [
+                "192.168.1.1:53",
+                "[fe80::1]:53",
+                "8.8.8.8:53",
+                "[2606:4700:4700::1111]:53"
+            ]
+        );
     }
 
     #[test]

@@ -243,7 +243,23 @@ class HorizonGameActivity : NativeActivity() {
         }
     }
 
+    private fun syncAndroidDnsServersToNative() {
+        runCatching {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager ?: return
+            val net = cm.activeNetwork ?: return
+            val lp = cm.getLinkProperties(net) ?: return
+            val ips = lp.dnsServers
+                .mapNotNull { it.hostAddress?.substringBefore('%')?.trim() }
+                .filter { it.isNotEmpty() }
+                .distinct()
+            if (ips.isNotEmpty()) {
+                android.system.Os.setenv("HORIZON_DNS_SERVERS", ips.joinToString(","), true)
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        syncAndroidDnsServersToNative()
         CrashDetector.markGameSessionStart(this)
         if (crashHandlerInstalled.compareAndSet(false, true)) {
             val appCtx = applicationContext
@@ -3665,6 +3681,7 @@ class HorizonGameActivity : NativeActivity() {
     }
 
     override fun onResume() {
+        syncAndroidDnsServersToNative()
         super.onResume()
         activityResumed = true
         syncAndroidClipboardToNative()
