@@ -1,5 +1,56 @@
 # Changelog
 
+## v1.0.0.100 — Stability, Instances, Performance & DiamondAPI 1.0.1.00
+
+> **NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.**
+
+### Instances & Storage
+- **Visible Top-Level Custom Instances:** Custom instances now live directly inside `instances/<version>_<id>` alongside default instances, with automatic zero-data-loss migration for legacy `instances/<version>/custom/<id>` folders.
+- **Full Custom Instance Isolation:** Fixed `HorizonEngine.instanceDir()`, Manage tab badges/paths, Open Folder buttons, pre-launch `.dmod` validation, dynamic Mod Options pages, custom skins, `CrashDetector`, and in-game `latest.log` viewing to target the active custom instance while keeping version resources shared.
+- **No More Repeated Downloads:** Added automatic local repair (`ensurePreparedFromLocalIfInstalled`) when the client JAR, version JSON, and asset index are already on disk, relaxed false-negative readiness checks, and wired `ON_RESUME` to refresh version readiness after background downloads.
+- **Safer Instance Operations:** Fixed active-instance deletion state cleanup, expanded `duplicateInstance()` to copy all isolated mod/config/server/skin files, made `instances_manifest.json` writes atomic, cleared stale settings cache on version switch, and moved heavy instance copy/delete I/O off the UI thread.
+
+### Performance & Stability
+- **Hypixel Skyblock GUI 1–2 FPS Freeze & Disconnect Fix:** Added `visual_components_tag` to skip per-frame cloning/JSON conversion of heavyweight non-visual NBT blobs (`minecraft:lore`, `minecraft:custom_data`, etc.) during item rendering, and keyed `FAST_GUI_ITEM_CACHE` by `(item_id, dyed_color)` so dyed armor hits the fast vertex cache instead of stalling `Ping -> Pong` replies.
+- **Aquatic Mob Over-Spawning Fix:** Normalized entity categories (case-insensitive) with canonical vanilla `MobCategory` fallbacks for squids, glow squids, dolphins, fish, tadpoles, axolotls, and bats; added global cap re-checks per chunk and fixed spawning outside `entity_ticking` chunks with Android-scaled mob caps and `simulationDistance` down to 2.
+- **GPU, Audio & Threading Stability:**
+  - Removed silent Android downgrades/caps and eliminated shader-pack GPU pipeline stalls.
+  - Fixed Mali-G52 Mailbox swapchain ANR, Android 16 `AudioTrack` `SIGABRT`, 4096 atlas crash, and Save & Quit Mali/memory teardown.
+  - Increased Shader pack, Server, and World init thread stacks to 16 MiB to prevent `SIGSEGV`.
+  - Restored release panic unwinding and hardened crash reporting.
+- **Background Asset Downloads & Reliable Networking:**
+  - Added `DownloadForegroundService` (`dataSync`) so Minecraft asset downloads stay alive in the background.
+  - Fixed asset download DNS failures with HTTP Keep-Alive, backoff retries, and DoH TLS SNI fallback on Android.
+- **Security & Compliance:** Added Android Keystore token vault (`SecretTokenStore`), updated in-app Mojang disclaimer/branding, and resolved crate license overrides.
+
+### Gameplay, Controls & UI
+- **Protocol & Gameplay Fixes:**
+  - Resolved `26.4.1` `horizon:payloads` multiplayer disconnect.
+  - Remapped `OpenScreen` menu IDs across all protocol adapter versions (fixes MC `26.4` station off-by-one bug).
+  - Fixed singleplayer spear lunge swap, 3D skin layers, inventory hitch, and adaptive chunk loading.
+- **Input & Touch Controls:**
+  - Added **Touch Tap Gestures**.
+  - Fixed diagonal sprint-strafing (`W+A` / `W+D`) across touch WASD, joystick, keyboard, and gamepad.
+  - Fixed hardware mouse routing, keyboard `Escape` handling, and Mouse Tweaks drag.
+  - Fixed touch HUD, chat autocomplete, persistent/movable chat cursor, IME focus, and eliminated the IME inset feedback loop that caused chat bar flashing.
+- **Replay Studio & Discover:** Repaired built-in Replay Studio end-to-end on Android and fixed Discover floating pagination with a working Next button.
+
+### DiamondAPI 1.0.1.00 (MC 26.4.1) & Modding
+- **New Jade / Block-Info & Pause Menu `.dmod` APIs:** Added host functions for targeted block name/state, entity max health/custom name, `hud_item` rendering, targeted fluid name, held item name/count, and Pause Menu entries.
+- **DDK & Docs Synced:** Synced `diamond-api` crate, `DMOD_API_DOCS.md`, and `diamond-api-v8-docs` with DiamondAPI `1.0.1.00`.
+- **Mod Folder & Migration:** Fixed mod folder opener and legacy mod migration.
+
+### Special Thanks — DL Testers (Discord)
+Huge thank you to our Discord **DL Testers** who tested builds, reported bugs, and helped make `1.0.0.100` solid:
+- **! PRICKX | *Has Unlocked Games***
+- **NAHIM G**
+- **Atlast**
+- **ISG®TRX IRAQ**
+- **PHANTOM [BUSY]**
+- **R3han**
+- **Sion**
+- **Tempy**
+
 ## v1.0.0.000 — Official Release
 
 ### Highlights

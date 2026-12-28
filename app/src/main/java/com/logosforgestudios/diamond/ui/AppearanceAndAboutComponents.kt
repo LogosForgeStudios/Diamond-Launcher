@@ -741,6 +741,10 @@ fun DiamondAboutSection(
                     subtitle = "Native Rust + Vulkan Minecraft client & rendering backend",
                 )
                 AboutCreditRow(
+                    title = "DL Testers (Discord)",
+                    subtitle = "Special thanks to our dedicated beta testers: ! PRICKX | *Has Unlocked Games*, NAHIM G, Atlast, ISG®TRX IRAQ, PHANTOM [BUSY], R3han, Sion, and Tempy.",
+                )
+                AboutCreditRow(
                     title = "Proprietary Launcher + Open-Source Components",
                     subtitle = "Diamond Launcher UI & DiamondAPI are proprietary (LogosForge Studios). Includes MIT/Apache-2.0/MPL-2.0 open-source components (Horizon Engine, Wasmi, Material 3). See THIRD_PARTY_NOTICES.txt.",
                 )
