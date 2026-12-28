@@ -102,7 +102,7 @@ impl Category {
     pub fn from_name(name: &str) -> Self {
         Self::ALL
             .into_iter()
-            .find(|c| c.name() == name)
+            .find(|c| c.name().eq_ignore_ascii_case(name))
             .unwrap_or(Self::Misc)
     }
     fn index(self) -> usize {
@@ -1095,6 +1095,9 @@ pub fn spawn_for_chunk<L: NaturalLevel, R: RandomSource>(
     trace: &mut dyn FnMut(Event),
 ) {
     for &category in categories {
+        if !state.can_spawn_global(category) {
+            continue;
+        }
         let local = state.can_spawn_local(category, chunk.0, chunk.1);
         trace(Event::Local(category, local));
         if local {
@@ -1228,6 +1231,10 @@ pub fn spawn_category_for_position<L: NaturalLevel, R: RandomSource>(
             spawned.push(result.bounds);
             cluster += 1;
             state.after_spawn(l, &entry.entity, type_category, [x, y, z]);
+            if type_category != category {
+                state.counts[category.index()] += 1;
+                state.add_local(x >> 4, z >> 4, category);
+            }
             trace(Event::Spawn(
                 entry.entity.clone(),
                 [xx, f64::from(y), zz],

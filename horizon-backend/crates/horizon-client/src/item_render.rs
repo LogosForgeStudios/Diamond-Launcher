@@ -1090,7 +1090,7 @@ fn custom_model_data_json(tag: &Tag) -> Value {
 pub fn stack_view(stack: &crate::items::ItemStack) -> StackView {
     let mut view = StackView::new(&stack.item, stack.count as i32);
     view.bundle_selected = stack.data().map_or(-1, |d| d.bundle_selected.0);
-    if let Some(Tag::Compound(c)) = crate::item_data::components_tag(stack.damage, stack.data()) {
+    if let Some(Tag::Compound(c)) = crate::item_data::visual_components_tag(stack.damage, stack.data()) {
         for (k, v) in &c {
             let key = k.to_string_lossy();
             match key.strip_prefix('!') {

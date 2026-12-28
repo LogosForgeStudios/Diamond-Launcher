@@ -447,7 +447,33 @@ impl MobTypes {
                     }
                 }
             }
-            let category = t["category"].as_str().unwrap_or("creature").to_owned();
+            let raw_cat = t["category"]
+                .as_str()
+                .map(|s| s.to_ascii_lowercase())
+                .unwrap_or_default();
+            let canonical_water_or_ambient = match def.species {
+                Species::Squid | Species::Dolphin | Species::Nautilus => Some("water_creature"),
+                Species::GlowSquid => Some("underground_water_creature"),
+                Species::Cod
+                | Species::Salmon
+                | Species::Pufferfish
+                | Species::TropicalFish
+                | Species::Tadpole => Some("water_ambient"),
+                Species::Axolotl => Some("axolotls"),
+                Species::Bat => Some("ambient"),
+                _ => None,
+            };
+            let category = match canonical_water_or_ambient {
+                Some(expected)
+                    if raw_cat.is_empty()
+                        || raw_cat == "creature"
+                        || raw_cat == "misc" =>
+                {
+                    expected.to_owned()
+                }
+                _ if raw_cat.is_empty() => "creature".to_owned(),
+                _ => raw_cat,
+            };
             let speed = attr("movement_speed").unwrap_or(0.25);
             let flags = def.flags(t["fire_immune"].as_bool().unwrap_or(false));
             out.insert(

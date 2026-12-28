@@ -441,7 +441,6 @@ impl Game<'_> {
                     && d.banner_patterns.is_empty()
                     && d.base_color.is_none()
                     && !d.ominous_banner
-                    && d.dyed_color.is_none()
                     && d.firework_explosion.is_none()
                     && d.pot_decorations.is_none()
                     && d.bundle_contents.is_empty()
@@ -481,23 +480,19 @@ impl Game<'_> {
                     | "minecraft:tipped_arrow"
                     | "minecraft:firework_rocket"
                     | "minecraft:firework_star"
-                    | "minecraft:leather_helmet"
-                    | "minecraft:leather_chestplate"
-                    | "minecraft:leather_leggings"
-                    | "minecraft:leather_boots"
-                    | "minecraft:leather_horse_armor"
-                    | "minecraft:wolf_armor"
                     | "minecraft:player_head"
             )
             && !stack.item.ends_with("_bundle")
             && !stack.item.ends_with("_banner");
         if cacheable {
             thread_local! {
-                static FAST_GUI_ITEM_CACHE: RefCell<(usize, u64, horizon_client::fast_hash::FxHashMap<String, Vec<horizon_client::hud::HudVertex>>)> =
+                static FAST_GUI_ITEM_CACHE: RefCell<(usize, u64, horizon_client::fast_hash::FxHashMap<(String, Option<i32>), Vec<horizon_client::hud::HudVertex>>)> =
                     RefCell::new((0, 0, horizon_client::fast_hash::FxHashMap::default()));
             }
             let renderer_ptr = std::ptr::from_ref(&self.pack.item_renderer) as usize;
             let atlas_rev = self.gui.atlas.revision;
+            let dyed = stack.data().and_then(|d| d.dyed_color);
+            let cache_key = (stack.item.to_string(), dyed);
             let hit = FAST_GUI_ITEM_CACHE.with(|cell| {
                 let mut guard = cell.borrow_mut();
                 if guard.0 != renderer_ptr || guard.1 != atlas_rev {
@@ -505,7 +500,7 @@ impl Game<'_> {
                     guard.1 = atlas_rev;
                     guard.2.clear();
                 }
-                if let Some(verts) = guard.2.get(&*stack.item) {
+                if let Some(verts) = guard.2.get(&cache_key) {
                     batch.vertices.reserve(verts.len());
                     for &(mut v) in verts {
                         v.pos[0] += x;
@@ -553,7 +548,7 @@ impl Game<'_> {
                 FAST_GUI_ITEM_CACHE.with(|cell| {
                     let mut guard = cell.borrow_mut();
                     if guard.2.len() < 2048 {
-                        guard.2.insert(stack.item.to_string(), rel);
+                        guard.2.insert(cache_key, rel);
                     }
                 });
             }

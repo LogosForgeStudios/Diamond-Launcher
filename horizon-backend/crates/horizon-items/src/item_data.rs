@@ -1175,6 +1175,146 @@ pub fn components_tag(damage: u32, data: Option<&StackData>) -> Option<Tag> {
     }
     (!out.is_empty()).then_some(Tag::Compound(out))
 }
+
+/// Components that never affect item model resolution, tints, glint, or special
+/// renderers (such as multi-kilobyte server lore and custom_data blobs).
+fn is_non_visual_other_component(k: &str) -> bool {
+    matches!(
+        k,
+        "minecraft:lore"
+            | "minecraft:custom_data"
+            | "minecraft:tooltip_display"
+            | "minecraft:attribute_modifiers"
+            | "minecraft:can_break"
+            | "minecraft:can_place_on"
+            | "minecraft:unbreakable"
+            | "minecraft:container_loot"
+            | "minecraft:entity_data"
+            | "minecraft:block_entity_data"
+            | "minecraft:bucket_entity_data"
+            | "minecraft:block_state"
+            | "minecraft:bees"
+            | "minecraft:lock"
+            | "minecraft:recipes"
+            | "minecraft:debug_stick_state"
+            | "minecraft:note_block_sound"
+            | "minecraft:jukebox_playable"
+    )
+}
+
+/// Lightweight variant of [`components_tag`] for per-frame item model rendering:
+/// skips heavyweight non-visual components (like server `minecraft:lore` and
+/// `minecraft:custom_data`) that would otherwise be deep-cloned and converted
+/// to JSON for every inventory/container slot every frame.
+pub fn visual_components_tag(damage: u32, data: Option<&StackData>) -> Option<Tag> {
+    let mut entries: Vec<(&str, Tag)> = Vec::new();
+    let own_capacity =
+        data.is_some_and(|d| d.explicit_zero_damage && d.other("minecraft:max_damage").is_some());
+    if damage > 0 || own_capacity {
+        entries.push(("minecraft:damage", Tag::Int(damage as i32)));
+    }
+    if let Some(d) = data {
+        if !d.enchantments.is_empty() {
+            entries.push(("minecraft:enchantments", levels_tag(&d.enchantments)));
+        }
+        if !d.stored_enchantments.is_empty() {
+            entries.push((
+                "minecraft:stored_enchantments",
+                levels_tag(&d.stored_enchantments),
+            ));
+        }
+        if let Some(name) = &d.custom_name {
+            entries.push(("minecraft:custom_name", name.clone()));
+        }
+        if d.potion.is_some() || !d.potion_extra.is_empty() {
+            let potion = d
+                .potion
+                .as_ref()
+                .map(|p| ("potion", Tag::String((&**p).into())));
+            let extra = d.potion_extra.iter().map(|(k, v)| (k.as_str(), v.clone()));
+            entries.push((
+                "minecraft:potion_contents",
+                Tag::compound(potion.into_iter().chain(extra)),
+            ));
+        }
+        if let Some(trim) = &d.trim {
+            entries.push(("minecraft:trim", trim::to_nbt(trim)));
+        }
+        if let Some(id) = d.map_id {
+            entries.push(("minecraft:map_id", Tag::Int(id)));
+        }
+        if !d.banner_patterns.is_empty() {
+            entries.push((
+                "minecraft:banner_patterns",
+                crate::banner_layer::layers_to_nbt(&d.banner_patterns),
+            ));
+        }
+        if let Some(color) = &d.base_color {
+            entries.push(("minecraft:base_color", Tag::String((&**color).into())));
+        }
+        if let Some(e) = &d.firework_explosion {
+            entries.push(("minecraft:firework_explosion", explosion_tag(e)));
+        }
+        if let Some(color) = d.dyed_color {
+            entries.push(("minecraft:dyed_color", Tag::Int(color)));
+        }
+        if let Some(sides) = &d.pot_decorations {
+            let mut sherds = Vec::new();
+            for (name, side) in ["back", "left", "right", "front"].iter().zip(sides.iter()) {
+                if let Some(stack) = side {
+                    sherds.push((*name, template_tag(stack)));
+                }
+            }
+            entries.push(("minecraft:pot_decorations", Tag::compound(sherds)));
+        }
+        if !d.bundle_contents.is_empty() {
+            entries.push((
+                "minecraft:bundle_contents",
+                Tag::List(d.bundle_contents.iter().map(template_tag).collect()),
+            ));
+        }
+        if !d.charged.is_empty() {
+            entries.push((
+                "minecraft:charged_projectiles",
+                Tag::List(d.charged.iter().map(template_tag).collect()),
+            ));
+        }
+        if d.ominous_banner {
+            let layer = |pattern: &str, color: &str| {
+                Tag::compound([
+                    (
+                        "pattern",
+                        Tag::String(format!("minecraft:{pattern}").as_str().into()),
+                    ),
+                    ("color", Tag::String(color.into())),
+                ])
+            };
+            entries.push((
+                "minecraft:banner_patterns",
+                Tag::List(OMINOUS_LAYERS.iter().map(|(p, c)| layer(p, c)).collect()),
+            ));
+            entries.push(("minecraft:rarity", Tag::String("uncommon".into())));
+        }
+        if let Some(a) = d.ominous_amplifier {
+            entries.push(("minecraft:ominous_bottle_amplifier", Tag::Int(i32::from(a))));
+        }
+    }
+    let mut out: horizon_world::nbt::Compound = entries
+        .into_iter()
+        .map(|(k, v)| (JavaString::from(k), v))
+        .collect();
+    if let Some(d) = data {
+        for (k, v) in &d.other {
+            let base = k.strip_prefix('!').unwrap_or(k.as_str());
+            if is_non_visual_other_component(base) {
+                continue;
+            }
+            out.entry(JavaString::from(k.as_str()))
+                .or_insert_with(|| canonical_other_component(k, v));
+        }
+    }
+    (!out.is_empty()).then_some(Tag::Compound(out))
+}
 /// The ASCII bytes of an NBT key, in `buf`. Every component ID is ASCII; a key
 /// with any other unit cannot be one of them and needs no comparison.
 fn ascii_key<'a>(key: &JavaString, buf: &'a mut [u8; 64]) -> Option<&'a str> {
