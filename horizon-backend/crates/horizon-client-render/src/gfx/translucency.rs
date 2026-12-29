@@ -89,6 +89,29 @@ impl SortState {
             std::array::from_fn(|i| (camera[i] - f64::from(origin[i])) as f32),
         ))
     }
+
+    /// Quarter-block sorting for the section containing the camera so crossing
+    /// a sub-block fluid surface (e.g. water at y + 0.888) re-sorts immediately.
+    pub fn update_near<'a>(
+        &mut self,
+        camera: [f64; 3],
+        origin: [i32; 3],
+        sorter: &'a mut Sorter,
+    ) -> Option<&'a [u32]> {
+        let cell = camera.map(|v| (v * 4.0).floor() as i32);
+        let pov = [0; 3];
+        if let Some((last_cell, last_pov)) = self.last
+            && last_pov == pov
+            && last_cell == cell
+        {
+            return None;
+        }
+        self.last = Some((cell, pov));
+        Some(sorter.sort(
+            &self.centers,
+            std::array::from_fn(|i| (camera[i] - f64::from(origin[i])) as f32),
+        ))
+    }
 }
 
 #[cfg(test)]

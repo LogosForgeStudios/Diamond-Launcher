@@ -2222,6 +2222,21 @@ class TouchControlsOverlay(
 
         internal fun isSequentialMacro(ordered: List<ControlEventSlot>): Boolean {
             if (ordered.size < 2) return false
+            var hasHotbar = false
+            var hasMouseAction = false
+            for (slot in ordered) {
+                if (isHotbarSwitchSlot(slot)) {
+                    hasHotbar = true
+                } else if (slot.type == ControlEventType.MOUSE) {
+                    hasMouseAction = true
+                }
+            }
+            // Hotbar + attack/use swap macros (e.g. Key 4, LMB, Key 5, Key 4 for spear lunge swap)
+            // must dispatch in the same tick so Minecraft's handleKeybinds processes hotbar slots
+            // before LMB/RMB, matching vanilla Java and MojoLauncher.
+            if (hasHotbar && hasMouseAction) {
+                return false
+            }
             val seen = HashSet<Pair<ControlEventType, String>>(ordered.size)
             var hotbarSwitchCount = 0
             for (slot in ordered) {

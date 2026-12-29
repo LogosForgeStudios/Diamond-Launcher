@@ -6043,16 +6043,32 @@ impl Game<'_> {
             .as_ref()
             .map(|pl| pl.velocity)
             .unwrap_or(Vec3::ZERO);
-        let pick = |bit: i32, base: f64, v: f64| if p.relatives & bit != 0 { base + v } else { v };
+        let pick = |bit: i32, base: f64, v: f64, limit: f64| {
+            let out = if p.relatives & bit != 0 { base + v } else { v };
+            if out.is_finite() {
+                out.clamp(-limit, limit)
+            } else if base.is_finite() {
+                base.clamp(-limit, limit)
+            } else {
+                0.0
+            }
+        };
         let position = Vec3::new(
-            pick(rel::X, current.x, p.position[0]),
-            pick(rel::Y, current.y, p.position[1]),
-            pick(rel::Z, current.z, p.position[2]),
+            pick(rel::X, current.x, p.position[0], 29_999_999.0),
+            pick(rel::Y, current.y, p.position[1], 19_999_999.0),
+            pick(rel::Z, current.z, p.position[2], 29_999_999.0),
         );
-        let yaw = if p.relatives & rel::Y_ROT != 0 {
+        let raw_yaw = if p.relatives & rel::Y_ROT != 0 {
             self.yaw + p.yaw
         } else {
             p.yaw
+        };
+        let yaw = if raw_yaw.is_finite() {
+            raw_yaw
+        } else if self.yaw.is_finite() {
+            self.yaw
+        } else {
+            0.0
         };
         let relative_pitch = p.relatives & rel::X_ROT != 0;
         let pitch = position_packet_pitch(self.pitch, p.pitch, relative_pitch);
@@ -6125,7 +6141,11 @@ impl Game<'_> {
             self.place_ghast_under(id, position);
         }
         // handleMovePlayer does not change LocalPlayer.sendPosition's baseline:
-        // the next tick must still report the corrected state.
+        // force the next tick to report the corrected position even on pre-26.3
+        // servers where AcceptTeleportation carries only the teleport id.
+        if let Some(r) = self.remote.as_mut() {
+            r.position_sender.force_next();
+        }
         self.send(S::AcceptTeleportation(play::AcceptTeleportation {
             id: p.teleport,
             x: position.x,
@@ -7527,9 +7547,15 @@ impl Game<'_> {
         if riding {
             // LocalPlayer.sendChanges: a passenger sends its look, then the
             // vehicle it controls and, only then, its sprint.
+            let safe_yaw = if yaw.is_finite() { yaw } else { 0.0 };
+            let safe_pitch = if pitch.is_finite() {
+                pitch.clamp(-90.0, 90.0)
+            } else {
+                0.0
+            };
             out.push(S::MovePlayerRot(play::MovePlayerRot {
-                yaw,
-                pitch,
+                yaw: safe_yaw,
+                pitch: safe_pitch,
                 flags: u8::from(on_ground) | u8::from(collision) << 1,
             }));
             if !vehicle.is_empty() {
@@ -10672,8 +10698,18 @@ fn look_at_rotation(from: [f64; 3], to: [f64; 3]) -> (f32, f32) {
 /// `PositionMoveRotation.calculateAbsolute`'s pitch: the packet's pitch,
 /// added to `source` when it is relative, clamped to +-90.
 fn position_packet_pitch(source: f32, change: f32, relative: bool) -> f32 {
-    let offset = if relative { source } else { 0.0 };
-    (offset + change).clamp(-90.0, 90.0)
+    let offset = if relative && source.is_finite() {
+        source
+    } else {
+        0.0
+    };
+    let delta = if change.is_finite() { change } else { 0.0 };
+    let sum = offset + delta;
+    if sum.is_finite() {
+        sum.clamp(-90.0, 90.0)
+    } else {
+        0.0
+    }
 }
 
 /// `Mth.wrapDegrees`.

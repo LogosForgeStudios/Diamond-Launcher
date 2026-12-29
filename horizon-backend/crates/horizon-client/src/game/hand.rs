@@ -267,10 +267,30 @@ impl Game<'_> {
         self.tick_mob = Some(mob.unwrap_or_else(|| self.mob_hit()));
         self.select_queued_hotbar();
     }
-    /// `handleKeybinds`' number keys (`keyHotbarSlots[i].consumeClick`).
+    /// `handleKeybinds`' number keys (`keyHotbarSlots[i].consumeClick`):
+    /// consumes at most one queued click per hotbar slot `0..9` in ascending
+    /// order per tick, keeping any extra duplicate press (such as a lunge
+    /// swap's return key) queued for the following tick.
     pub(super) fn select_queued_hotbar(&mut self) {
-        for slot in std::mem::take(&mut self.hotbar_presses) {
-            self.selected = slot;
+        if self.hotbar_presses.is_empty() {
+            return;
+        }
+        let mut counts = [0usize; 9];
+        for slot in self.hotbar_presses.drain(..) {
+            if slot < 9 {
+                counts[slot] += 1;
+            }
+        }
+        for (slot, count) in counts.iter_mut().enumerate() {
+            if *count > 0 {
+                self.selected = slot;
+                *count -= 1;
+            }
+        }
+        for (slot, &remaining) in counts.iter().enumerate() {
+            for _ in 0..remaining {
+                self.hotbar_presses.push(slot);
+            }
         }
     }
     /// The tick's clicks are done: later picks follow the crosshair again.

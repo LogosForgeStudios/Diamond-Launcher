@@ -530,7 +530,7 @@ impl Game<'_> {
                             self.capture(true);
                         }
                         self.keyboard_mouse = true;
-                        if dx != 0.0 || dy != 0.0 {
+                        if dx.is_finite() && dy.is_finite() && (dx != 0.0 || dy != 0.0) {
                             self.pad_yield_input(event_loop);
                             self.mouse.add_motion(f64::from(dx), f64::from(dy));
                         }

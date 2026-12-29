@@ -9571,10 +9571,15 @@ impl Renderer {
                     self.layout.min_y() + v.key.1 * 16,
                     v.key.2 * 16,
                 ];
+                let in_camera_section = v.key.0 == camera_section.0 && v.key.1 == camera_section.1 && v.key.2 == camera_section.2;
                 if (!s.sort.is_sorted() || (!android_menu_active && (nearby || scheduled)))
-                    && let Some(indices) =
+                    && let Some(indices) = if in_camera_section {
+                        s.sort
+                            .update_near(camera.to_array(), origin, &mut self.translucent_sorter)
+                    } else {
                         s.sort
                             .update(camera.to_array(), origin, &mut self.translucent_sorter)
+                    }
                 {
                     self.uploads.buffer(
                         &mut encoder,

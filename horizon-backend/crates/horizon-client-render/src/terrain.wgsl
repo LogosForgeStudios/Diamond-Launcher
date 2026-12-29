@@ -121,8 +121,8 @@ fn sample_nearest(uv: vec2<f32>, layer: u32, pixel: vec2<f32>, du: vec2<f32>, dv
         // An anisotropic sampler lays its taps along those gradients, past the sprite's edge,
         // where the clamped sampler reads that edge texel again: long streaks on the far tiles.
         // Asking for the level the gradients give takes the one tap an anisotropy of 1 would.
-        let level = max(length(du), length(dv)) / min(pixel.x, pixel.y);
-        return sprite_level(at, layer, max(0.0, log2(level)));
+        let level = max(length(du), length(dv)) / max(min(pixel.x, pixel.y), 1e-12);
+        return sprite_level(at, layer, max(0.0, log2(max(level, 1e-12))));
     }
     return sprite_grad(at, layer, du, dv);
 }
@@ -149,8 +149,8 @@ fn rotated_grid(uv: vec2<f32>, layer: u32, pixel: vec2<f32>, du: vec2<f32>,
     let min_pixel = min(pixel.x, pixel.y);
     let du_len = length(du);
     let dv_len = length(dv);
-    let effective = sqrt(min(du_len, dv_len) * max(du_len, dv_len));
-    let exact = max(0.0, log2(effective / min_pixel));
+    let effective = sqrt(max(min(du_len, dv_len) * max(du_len, dv_len), 0.0));
+    let exact = max(0.0, log2(max(effective / max(min_pixel, 1e-12), 1e-12)));
     // From this level on the sprite is a single texel (0: the views stop before one is), and
     // the sampler clamps any level past it to it: there every tap reads the same value, so
     // one tap gives the four's mean. Distant tiles sit there.

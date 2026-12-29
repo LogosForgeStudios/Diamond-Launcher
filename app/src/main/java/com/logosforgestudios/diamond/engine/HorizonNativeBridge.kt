@@ -205,6 +205,7 @@ object HorizonNativeBridge {
     }
 
     fun sendCursorDelta(dx: Float, dy: Float) {
+        if (!dx.isFinite() || !dy.isFinite()) return
         if (isNativeLoaded) {
             runCatching { nativeSendCursorDelta(dx, dy) }
         }

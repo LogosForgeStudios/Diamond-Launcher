@@ -457,30 +457,31 @@ impl Game<'_> {
     }
 
     /// Synchronize look rotation before sending a spear jab so the server
-    /// raycasts along the player's updated look direction.
+    /// raycasts along the player's updated look direction without emitting
+    /// a duplicate mid-tick position packet.
     pub(super) fn remote_sync_look(&mut self) {
-        let (yaw, pitch) = (self.yaw, self.pitch);
+        let yaw = if self.yaw.is_finite() { self.yaw } else { 0.0 };
+        let pitch = if self.pitch.is_finite() {
+            self.pitch.clamp(-90.0, 90.0)
+        } else {
+            0.0
+        };
         let (riding, controls) = (self.riding.is_some(), self.controls_camera());
         if let Some(p) = self.player.as_ref()
             && let Some(r) = self.remote.as_mut()
+            && (riding || controls)
         {
-            let pos = [p.position.x, p.position.y, p.position.z];
-            let (g, c) = (p.ground.on_ground, p.collision.horizontal);
-            let pkt = if riding {
-                Some(horizon_protocol::packets::play::Serverbound::MovePlayerRot(
+            let (last_yaw, last_pitch) = r.position_sender.rotation();
+            if yaw != last_yaw || pitch != last_pitch {
+                let (g, c) = (p.ground.on_ground, p.collision.horizontal);
+                r.position_sender.set_rotation((yaw, pitch));
+                r.session.send(horizon_protocol::packets::play::Serverbound::MovePlayerRot(
                     horizon_protocol::packets::play::MovePlayerRot {
                         yaw,
                         pitch,
                         flags: u8::from(g) | u8::from(c) << 1,
                     },
-                ))
-            } else if controls {
-                r.position_sender.update(pos, (yaw, pitch), g, c)
-            } else {
-                None
-            };
-            if let Some(pkt) = pkt {
-                r.session.send(pkt);
+                ));
             }
         }
     }

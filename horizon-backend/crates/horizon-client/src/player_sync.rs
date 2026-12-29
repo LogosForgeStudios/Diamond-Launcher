@@ -13,7 +13,57 @@ pub struct PositionSender {
     reminder: u32,
 }
 
+const MAX_XZ: f64 = 29_999_999.0;
+const MAX_Y: f64 = 19_999_999.0;
+
+fn sanitize_pos(position: [f64; 3], fallback: [f64; 3]) -> [f64; 3] {
+    let clamp = |v: f64, fb: f64, limit: f64| {
+        if v.is_finite() {
+            v.clamp(-limit, limit)
+        } else if fb.is_finite() {
+            fb.clamp(-limit, limit)
+        } else {
+            0.0
+        }
+    };
+    [
+        clamp(position[0], fallback[0], MAX_XZ),
+        clamp(position[1], fallback[1], MAX_Y),
+        clamp(position[2], fallback[2], MAX_XZ),
+    ]
+}
+
+fn sanitize_rot(rotation: (f32, f32), fallback: (f32, f32)) -> (f32, f32) {
+    let yaw = if rotation.0.is_finite() {
+        rotation.0
+    } else if fallback.0.is_finite() {
+        fallback.0
+    } else {
+        0.0
+    };
+    let pitch = if rotation.1.is_finite() {
+        rotation.1.clamp(-90.0, 90.0)
+    } else if fallback.1.is_finite() {
+        fallback.1.clamp(-90.0, 90.0)
+    } else {
+        0.0
+    };
+    (yaw, pitch)
+}
+
 impl PositionSender {
+    pub fn force_next(&mut self) {
+        self.reminder = 20;
+    }
+
+    pub fn rotation(&self) -> (f32, f32) {
+        self.rotation
+    }
+
+    pub fn set_rotation(&mut self, rotation: (f32, f32)) {
+        self.rotation = sanitize_rot(rotation, self.rotation);
+    }
+
     pub fn update(
         &mut self,
         position: [f64; 3],
@@ -21,6 +71,8 @@ impl PositionSender {
         on_ground: bool,
         collision: bool,
     ) -> Option<S> {
+        let position = sanitize_pos(position, self.position);
+        let rotation = sanitize_rot(rotation, self.rotation);
         self.reminder += 1;
         let d: [f64; 3] = std::array::from_fn(|i| position[i] - self.position[i]);
         let moved =
@@ -76,11 +128,12 @@ pub fn teleport_velocity(
     let old = [velocity.x, velocity.y, velocity.z];
     let flags = [relative::DELTA_X, relative::DELTA_Y, relative::DELTA_Z];
     let result: [f64; 3] = std::array::from_fn(|i| {
-        if packet.relatives & flags[i] != 0 {
+        let v = if packet.relatives & flags[i] != 0 {
             old[i] + packet.delta[i]
         } else {
             packet.delta[i]
-        }
+        };
+        if v.is_finite() { v } else { 0.0 }
     });
     Vec3::new(result[0], result[1], result[2])
 }
