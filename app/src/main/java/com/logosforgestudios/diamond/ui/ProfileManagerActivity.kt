@@ -777,20 +777,7 @@ private fun ProfileManagerScreen(
                             Text(busyMessage.orEmpty(), color = MonoWhite)
                         }
                     },
-                    confirmButton = {
-            if (errorText != null) {
-                Button(
-                    onClick = { retryKey++ },
-                    shape = RoundedCornerShape(50),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MonoWhite,
-                        contentColor = MonoPitchBlack,
-                    ),
-                ) {
-                    Text("Retry", fontWeight = FontWeight.Bold)
-                }
-            }
-        },
+                    confirmButton = {},
                 )
             }
 
@@ -1169,7 +1156,20 @@ internal fun MicrosoftDeviceLoginDialog(
                 }
             }
         },
-        confirmButton = {},
+        confirmButton = {
+            if (errorText != null) {
+                Button(
+                    onClick = { retryKey++ },
+                    shape = RoundedCornerShape(50),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MonoWhite,
+                        contentColor = MonoPitchBlack,
+                    ),
+                ) {
+                    Text("Retry", fontWeight = FontWeight.Bold)
+                }
+            }
+        },
         dismissButton = {
             TextButton(
                 onClick = onDismiss,
