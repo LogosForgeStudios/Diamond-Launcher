@@ -777,7 +777,20 @@ private fun ProfileManagerScreen(
                             Text(busyMessage.orEmpty(), color = MonoWhite)
                         }
                     },
-                    confirmButton = {},
+                    confirmButton = {
+            if (errorText != null) {
+                Button(
+                    onClick = { retryKey++ },
+                    shape = RoundedCornerShape(50),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MonoWhite,
+                        contentColor = MonoPitchBlack,
+                    ),
+                ) {
+                    Text("Retry", fontWeight = FontWeight.Bold)
+                }
+            }
+        },
                 )
             }
 
@@ -1007,6 +1020,12 @@ private fun ProfileManagerScreen(
                         skinReloadTick++
                         showMsaDialog = false
                         statusBanner = "Signed in as ${profile.name} (Microsoft)."
+                        if (profile.skinUrl.isNotBlank()) {
+                            scope.launch {
+                                MicrosoftAuthClient.downloadImageToFile(profile.skinUrl, engine.customSkinFile())
+                                    .onSuccess { skinReloadTick++ }
+                            }
+                        }
                     },
                 )
             }
@@ -1015,7 +1034,7 @@ private fun ProfileManagerScreen(
 }
 
 @Composable
-private fun MicrosoftDeviceLoginDialog(
+internal fun MicrosoftDeviceLoginDialog(
     onDismiss: () -> Unit,
     onSignedIn: (com.logosforgestudios.diamond.auth.MinecraftProfileResult) -> Unit,
 ) {
@@ -1023,8 +1042,14 @@ private fun MicrosoftDeviceLoginDialog(
     var deviceResp by remember { mutableStateOf<DeviceCodeResponse?>(null) }
     var stageText by remember { mutableStateOf("Requesting Microsoft device code...") }
     var errorText by remember { mutableStateOf<String?>(null) }
+    var copiedNotice by remember { mutableStateOf(false) }
+    var retryKey by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(retryKey) {
+        deviceResp = null
+        errorText = null
+        copiedNotice = false
+        stageText = "Requesting Microsoft device code..."
         val codeRes = MicrosoftAuthClient.requestDeviceCode()
         codeRes.onFailure { err ->
             errorText = err.message ?: "Failed to contact Microsoft login servers."
@@ -1111,8 +1136,10 @@ private fun MicrosoftDeviceLoginDialog(
                         onClick = {
                             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                             cm?.setPrimaryClip(ClipData.newPlainText("Microsoft Code", dc.userCode))
+                            copiedNotice = true
+                            val targetUri = dc.verificationUriComplete.ifBlank { dc.verificationUri }
                             runCatching {
-                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(dc.verificationUri)))
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(targetUri)))
                             }
                         },
                         modifier = Modifier.fillMaxWidth(),
@@ -1122,7 +1149,10 @@ private fun MicrosoftDeviceLoginDialog(
                             contentColor = MonoPitchBlack,
                         ),
                     ) {
-                        Text("Copy Code & Open microsoft.com/link", fontWeight = FontWeight.Bold)
+                        Text(
+                            if (copiedNotice) "Code Copied • Open Sign-In Page" else "Copy Code & Open Sign-In Page",
+                            fontWeight = FontWeight.Bold,
+                        )
                     }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,

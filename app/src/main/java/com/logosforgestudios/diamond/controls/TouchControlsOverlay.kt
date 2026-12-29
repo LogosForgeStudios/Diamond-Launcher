@@ -98,6 +98,7 @@ class TouchControlsOverlay(
     var onHudHiddenStateChanged: ((Boolean) -> Unit)? = null
     var onTouchWhileHardwareHidden: (() -> Unit)? = null
     var onHardwareMouseEvent: ((MotionEvent) -> Boolean)? = null
+    var onCapturedPointerEventCallback: ((MotionEvent) -> Boolean)? = null
 
     private fun buttonIsVirtualMouseHelper(btn: TouchButtonElement): Boolean =
         btn.normalizedSlots().any { slot ->
@@ -1287,6 +1288,13 @@ class TouchControlsOverlay(
         return (evSrc and InputDevice.SOURCE_MOUSE) == InputDevice.SOURCE_MOUSE ||
             (evSrc and InputDevice.SOURCE_MOUSE_RELATIVE) == InputDevice.SOURCE_MOUSE_RELATIVE ||
             (event.pointerCount > 0 && event.getToolType(event.actionIndex) == MotionEvent.TOOL_TYPE_MOUSE)
+    }
+
+    override fun onCapturedPointerEvent(event: MotionEvent): Boolean {
+        if (onCapturedPointerEventCallback?.invoke(event) == true) {
+            return true
+        }
+        return super.onCapturedPointerEvent(event)
     }
 
     override fun onGenericMotionEvent(event: MotionEvent): Boolean {

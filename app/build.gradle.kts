@@ -4,6 +4,10 @@ plugins {
 }
 
 val enableAbiSplits = (project.findProperty("enableAbiSplits")?.toString()?.toBoolean() ?: false)
+val microsoftClientId = (
+    project.findProperty("MICROSOFT_CLIENT_ID")?.toString()?.trim()?.takeIf { it.isNotBlank() }
+        ?: System.getenv("MICROSOFT_CLIENT_ID")?.trim().orEmpty()
+)
 
 android {
     namespace = "com.logosforgestudios.diamond"
@@ -15,6 +19,7 @@ android {
         targetSdk = 35
         versionCode = 102
         versionName = "1.0.0.100"
+        buildConfigField("String", "MICROSOFT_CLIENT_ID", "\"${microsoftClientId.replace("\"", "")}\"")
 
         vectorDrawables { useSupportLibrary = true }
         if (!enableAbiSplits) {
@@ -92,7 +97,10 @@ android {
         sourceCompatibility = JavaVersion.VERSION_21
         targetCompatibility = JavaVersion.VERSION_21
     }
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
     packaging {
         jniLibs {
             useLegacyPackaging = true

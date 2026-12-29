@@ -78,7 +78,17 @@ pub(super) fn set_up_surface(
         caps.present_modes
             .retain(|mode| *mode != wgpu::PresentMode::Mailbox);
     }
+    let env_mode = std::env::var("HORIZON_PRESENT_MODE")
+        .ok()
+        .and_then(|raw| match raw.trim().to_ascii_lowercase().as_str() {
+            "vsync" | "fifo" => Some(wgpu::PresentMode::Fifo),
+            "fifo_relaxed" | "fiforelaxed" => Some(wgpu::PresentMode::FifoRelaxed),
+            "mailbox" => Some(wgpu::PresentMode::Mailbox),
+            "immediate" | "uncapped" => Some(wgpu::PresentMode::Immediate),
+            _ => None,
+        });
     config.present_mode = keep_mode
+        .or(env_mode)
         .filter(|mode| caps.present_modes.contains(mode))
         .unwrap_or_else(|| {
             if caps.present_modes.contains(&wgpu::PresentMode::Mailbox) {

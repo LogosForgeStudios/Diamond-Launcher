@@ -1115,10 +1115,16 @@ fn solid_finish_at(in: TerrainOut, texel: vec4<f32>, color: vec4<f32>, du: vec2<
     let in = from_wire(wire);
     let dx = dpdx(in.local);
     let dy = dpdy(in.local);
+    let du = dpdx(in.uv);
+    let dv = dpdy(in.uv);
     let raw_c = cross(dy, dx);
     let raw_l = length(raw_c);
-    hdr_normal = select(vec3<f32>(0.0, 1.0, 0.0), raw_c / raw_l, raw_l > 1e-6);
-    if sprite(in.uv, in.layer & 0x7fffu).a < 0.6 { discard; }
+    var mark_n = vec3<f32>(0.0, 1.0, 0.0);
+    if raw_l > 1e-6 {
+        mark_n = raw_c / raw_l;
+    }
+    hdr_normal = mark_n;
+    if sprite_at(in.uv, in.layer & 0x7fffu, du, dv).a < 0.6 { discard; }
     let fogged = max(linear_fog(in.spherical, globals.fog.x, globals.fog.y),
         linear_fog(in.cylindrical, globals.fog.z, globals.fog.w)) * globals.fog_color.a;
     let scene = mix(hdr_scene(in.scene.x, in.scene.y, hdr_facing()), globals.hdr_light.y, fogged);
@@ -1129,18 +1135,31 @@ fn solid_finish_at(in: TerrainOut, texel: vec4<f32>, color: vec4<f32>, du: vec2<
 // pixels showed the layer behind through the one in front, twice the water.
 @fragment fn fs_translucent(wire: TerrainWire) -> @location(0) vec4<f32> {
     let in = from_wire(wire);
-    let raw_c = cross(dpdy(in.local), dpdx(in.local));
-    let raw_l = length(raw_c);
-    let face_n = select(vec3<f32>(0.0, 1.0, 0.0), raw_c / raw_l, raw_l > 1e-6);
-    if HDR_WRITE_LIGHT && globals.hdr_light.w != 0.0 {
-        hdr_normal = face_n;
+    let dx = dpdx(in.local);
+    let dy = dpdy(in.local);
+    let du = dpdx(in.uv);
+    let dv = dpdy(in.uv);
+    let need_n = (HDR_WRITE_LIGHT && globals.hdr_light.w != 0.0) || (globals.filtering.w > 0.001);
+    var face_n = vec3<f32>(0.0, 1.0, 0.0);
+    if need_n {
+        let raw_c = cross(dy, dx);
+        let raw_l = length(raw_c);
+        if raw_l > 1e-6 {
+            face_n = raw_c / raw_l;
+        }
+        if HDR_WRITE_LIGHT && globals.hdr_light.w != 0.0 {
+            hdr_normal = face_n;
+        }
     }
-    let texel = sprite(in.uv, in.layer & 0x7fffu);
+    let texel = sprite_at(in.uv, in.layer & 0x7fffu, du, dv);
     var color = texel * in.color;
     if color.a < 0.01 { discard; }
     if globals.filtering.w > 0.001 {
         let l_len = length(in.local);
-        let view_d = select(vec3<f32>(0.0, 0.0, 1.0), -in.local / l_len, l_len > 1e-4);
+        var view_d = vec3<f32>(0.0, 0.0, 1.0);
+        if l_len > 1e-4 {
+            view_d = -in.local / l_len;
+        }
         let nov = max(dot(face_n, view_d), 0.02);
         let t = clamp(1.0 - nov, 0.0, 1.0);
         let t2 = t * t;

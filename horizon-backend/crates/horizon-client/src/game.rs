@@ -10643,6 +10643,8 @@ impl Game<'_> {
         if let WindowEvent::KeyboardInput { event: key_event, .. } = &event {
             if let PhysicalKey::Code(code) = key_event.physical_key {
                 let pressed = key_event.state == ElementState::Pressed;
+                #[cfg(target_os = "android")]
+                self.press_modifier_key(code, pressed);
                 self.dmod.set_key_held_code(code, pressed);
                 if pressed && !key_event.repeat && self.screen == Screen::Playing && !self.text_field_focused() {
                     let _ = self.dmod.dispatch_keybind_code(code);

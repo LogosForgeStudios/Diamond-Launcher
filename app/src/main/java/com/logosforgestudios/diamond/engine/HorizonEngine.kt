@@ -4196,6 +4196,11 @@ class HorizonEngine(context: Context) {
             putExtra(HorizonGameActivity.EXTRA_RESOURCES_DIR, activeResourcesDir.absolutePath)
             putExtra(HorizonGameActivity.EXTRA_GAME_PROTOCOL_ID, profile.protocolId)
             putExtra(HorizonGameActivity.EXTRA_ACTIVE_VERSION_ID, selectedVersion.versionName)
+            putExtra(
+                HorizonGameActivity.EXTRA_SKIN_MODEL,
+                if (activeAccount.skinModel.contains("slim", ignoreCase = true)) "slim" else "classic",
+            )
+            putExtra(HorizonGameActivity.EXTRA_PRESENT_MODE, effectiveSettings.presentMode)
         }
         HorizonNativeBridge.setGameVersion(profile.protocolId)
         appContext.startActivity(intent)

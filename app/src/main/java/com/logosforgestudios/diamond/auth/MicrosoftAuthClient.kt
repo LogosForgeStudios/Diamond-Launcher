@@ -1,5 +1,6 @@
 package com.logosforgestudios.diamond.auth
 
+import com.logosforgestudios.diamond.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -15,6 +16,7 @@ data class DeviceCodeResponse(
     val userCode: String,
     val deviceCode: String,
     val verificationUri: String,
+    val verificationUriComplete: String = "",
     val intervalSeconds: Int,
     val expiresInSeconds: Int,
 )
@@ -45,27 +47,46 @@ data class MinecraftProfileResult(
 )
 
 object MicrosoftAuthClient {
-    private const val NINTENDO_CLIENT_ID = "00000000441cc96b"
+    private const val FALLBACK_LIVE_CLIENT_ID = "00000000441cc96b"
+    private const val AZURE_SCOPE = "XboxLive.signin offline_access"
     private const val LIVE_SCOPE = "service::user.auth.xboxlive.com::MBI_SSL"
-    private const val CONNECT_URL = "https:" + "/" + "/login.live.com/oauth20_connect.srf"
-    private const val TOKEN_URL = "https:" + "/" + "/login.live.com/oauth20_token.srf"
+    private const val AZURE_DEVICE_CODE_URL = "https:" + "/" + "/login.microsoftonline.com/consumers/oauth2/v2.0/devicecode"
+    private const val AZURE_TOKEN_URL = "https:" + "/" + "/login.microsoftonline.com/consumers/oauth2/v2.0/token"
+    private const val LIVE_CONNECT_URL = "https:" + "/" + "/login.live.com/oauth20_connect.srf"
+    private const val LIVE_TOKEN_URL = "https:" + "/" + "/login.live.com/oauth20_token.srf"
     private const val XBL_AUTH_URL = "https:" + "/" + "/user.auth.xboxlive.com/user/authenticate"
     private const val XSTS_AUTH_URL = "https:" + "/" + "/xsts.auth.xboxlive.com/xsts/authorize"
     private const val MC_LOGIN_URL = "https:" + "/" + "/api.minecraftservices.com/authentication/login_with_xbox"
     private const val MC_PROFILE_URL = "https:" + "/" + "/api.minecraftservices.com/minecraft/profile"
 
+    fun isUsingApprovedAzureAppId(): Boolean = BuildConfig.MICROSOFT_CLIENT_ID.trim().isNotEmpty()
+
+    private fun activeClientId(): String = BuildConfig.MICROSOFT_CLIENT_ID.trim().ifEmpty { FALLBACK_LIVE_CLIENT_ID }
+
     suspend fun requestDeviceCode(): Result<DeviceCodeResponse> = withContext(Dispatchers.IO) {
         runCatching {
-            val form = "client_id=${enc(NINTENDO_CLIENT_ID)}&scope=${enc(LIVE_SCOPE)}&response_type=device_code"
-            val (code, body) = postForm(CONNECT_URL, form)
+            val useAzure = isUsingApprovedAzureAppId()
+            val url = if (useAzure) AZURE_DEVICE_CODE_URL else LIVE_CONNECT_URL
+            val form = if (useAzure) {
+                "client_id=${enc(activeClientId())}&scope=${enc(AZURE_SCOPE)}"
+            } else {
+                "client_id=${enc(FALLBACK_LIVE_CLIENT_ID)}&scope=${enc(LIVE_SCOPE)}&response_type=device_code"
+            }
+            val (code, body) = postForm(url, form)
             if (code !in 200..299) {
                 throw IllegalStateException("Microsoft device code error ($code): ${body.take(180)}")
             }
             val json = JSONObject(body)
+            val defaultUri = if (useAzure) {
+                "https:" + "/" + "/microsoft.com/devicelogin"
+            } else {
+                "https:" + "/" + "/www.microsoft.com/link"
+            }
             DeviceCodeResponse(
                 userCode = json.getString("user_code"),
                 deviceCode = json.getString("device_code"),
-                verificationUri = json.optString("verification_uri", "https:" + "/" + "/www.microsoft.com/link"),
+                verificationUri = json.optString("verification_uri", defaultUri),
+                verificationUriComplete = json.optString("verification_uri_complete", ""),
                 intervalSeconds = json.optInt("interval", 5).coerceIn(3, 15),
                 expiresInSeconds = json.optInt("expires_in", 900),
             )
@@ -74,10 +95,12 @@ object MicrosoftAuthClient {
 
     suspend fun pollDeviceCodeToken(deviceCode: String): DevicePollResult = withContext(Dispatchers.IO) {
         runCatching {
+            val useAzure = isUsingApprovedAzureAppId()
+            val url = if (useAzure) AZURE_TOKEN_URL else LIVE_TOKEN_URL
             val form = "grant_type=${enc("urn:ietf:params:oauth:grant-type:device_code")}" +
-                "&client_id=${enc(NINTENDO_CLIENT_ID)}" +
+                "&client_id=${enc(activeClientId())}" +
                 "&device_code=${enc(deviceCode)}"
-            val (code, body) = postForm(TOKEN_URL, form)
+            val (code, body) = postForm(url, form)
             val json = runCatching { JSONObject(body) }.getOrNull()
             if (code in 200..299 && json != null && json.has("access_token")) {
                 DevicePollResult.Success(
@@ -101,11 +124,14 @@ object MicrosoftAuthClient {
 
     suspend fun refreshMicrosoftToken(refreshToken: String): Result<Pair<String, String>> = withContext(Dispatchers.IO) {
         runCatching {
+            val useAzure = isUsingApprovedAzureAppId()
+            val url = if (useAzure) AZURE_TOKEN_URL else LIVE_TOKEN_URL
+            val scope = if (useAzure) AZURE_SCOPE else LIVE_SCOPE
             val form = "grant_type=refresh_token" +
-                "&client_id=${enc(NINTENDO_CLIENT_ID)}" +
+                "&client_id=${enc(activeClientId())}" +
                 "&refresh_token=${enc(refreshToken)}" +
-                "&scope=${enc(LIVE_SCOPE)}"
-            val (code, body) = postForm(TOKEN_URL, form)
+                "&scope=${enc(scope)}"
+            val (code, body) = postForm(url, form)
             if (code !in 200..299) {
                 throw IllegalStateException("Token refresh failed ($code)")
             }
@@ -114,18 +140,43 @@ object MicrosoftAuthClient {
         }
     }
 
+    suspend fun downloadImageToFile(imageUrl: String, outFile: File): Result<File> = withContext(Dispatchers.IO) {
+        runCatching {
+            val cleanUrl = imageUrl.trim().replace("http:" + "/" + "/", "https:" + "/" + "/")
+            if (cleanUrl.isBlank()) throw IllegalArgumentException("Empty image URL")
+            val conn = (URL(cleanUrl).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 15_000
+                readTimeout = 20_000
+                instanceFollowRedirects = true
+            }
+            val code = conn.responseCode
+            if (code !in 200..299) {
+                conn.disconnect()
+                throw IllegalStateException("Image download failed ($code)")
+            }
+            val bytes = conn.inputStream.use { it.readBytes() }
+            conn.disconnect()
+            if (bytes.size < 64) throw IllegalStateException("Downloaded skin file was empty")
+            outFile.parentFile?.mkdirs()
+            outFile.writeBytes(bytes)
+            outFile
+        }
+    }
+
     suspend fun completeMinecraftLogin(
         msAccessToken: String,
         msRefreshToken: String,
     ): Result<MinecraftProfileResult> = withContext(Dispatchers.IO) {
         runCatching {
+            val rpsPrefix = if (isUsingApprovedAzureAppId()) "d=" else "t="
             val xblPayload = JSONObject().apply {
                 put(
                     "Properties",
                     JSONObject().apply {
                         put("AuthMethod", "RPS")
                         put("SiteName", "user.auth.xboxlive.com")
-                        put("RpsTicket", "t=$msAccessToken")
+                        put("RpsTicket", "$rpsPrefix$msAccessToken")
                     },
                 )
                 put("RelyingParty", "http:" + "/" + "/auth.xboxlive.com")
@@ -156,6 +207,7 @@ object MicrosoftAuthClient {
                 val reason = when (xErr) {
                     2148916233L -> "This Microsoft account has no Xbox profile yet. Create one at xbox.com first."
                     2148916235L -> "Xbox Live is not available in this region."
+                    2148916236L, 2148916237L -> "This account requires adult age verification on xbox.com."
                     2148916238L -> "Child account must be added to a Microsoft Family group."
                     else -> "XSTS auth failed ($xstsCode)"
                 }

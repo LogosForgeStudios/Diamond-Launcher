@@ -3845,14 +3845,63 @@ impl Renderer {
             usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let (atlas_pixels, atlas_width, atlas_height) = hud_atlas;
+        let (raw_atlas_pixels, mut atlas_width, mut atlas_height) = hud_atlas;
         let limit = device.limits().max_texture_dimension_2d;
-        if atlas_width.max(atlas_height) > limit {
-            return Err(format!(
-                "the shared atlas is {atlas_width}x{atlas_height}; this GPU allows {limit}x{limit}"
-            )
-            .into());
-        }
+        let resized_atlas: Option<Vec<u8>> = if atlas_width.max(atlas_height) > limit {
+            let max_dim = atlas_width.max(atlas_height).max(1) as f64;
+            let scale = (limit as f64) / max_dim;
+            let new_w = ((atlas_width as f64 * scale).floor() as u32).clamp(1, limit);
+            let new_h = ((atlas_height as f64 * scale).floor() as u32).clamp(1, limit);
+            eprintln!(
+                "[horizon] Shared atlas {atlas_width}x{atlas_height} exceeds GPU max texture size {limit}x{limit}; downscaling to {new_w}x{new_h}"
+            );
+            let expected_len = (atlas_width as usize)
+                .saturating_mul(atlas_height as usize)
+                .saturating_mul(4);
+            if raw_atlas_pixels.len() < expected_len {
+                return Err(format!(
+                    "the shared atlas is {atlas_width}x{atlas_height}; pixel buffer truncated for {limit}x{limit} downscale"
+                )
+                .into());
+            }
+            let src_w = atlas_width as usize;
+            let src_h = atlas_height as usize;
+            let dst_w = new_w as usize;
+            let dst_h = new_h as usize;
+            let mut out = vec![0u8; dst_w * dst_h * 4];
+            let x_ratio = (src_w as f64) / (dst_w as f64);
+            let y_ratio = (src_h as f64) / (dst_h as f64);
+            for y in 0..dst_h {
+                let fy = ((y as f64) + 0.5) * y_ratio - 0.5;
+                let y0 = (fy.floor().max(0.0) as usize).min(src_h - 1);
+                let y1 = (y0 + 1).min(src_h - 1);
+                let wy = (fy - (y0 as f64)).clamp(0.0, 1.0);
+                for x in 0..dst_w {
+                    let fx = ((x as f64) + 0.5) * x_ratio - 0.5;
+                    let x0 = (fx.floor().max(0.0) as usize).min(src_w - 1);
+                    let x1 = (x0 + 1).min(src_w - 1);
+                    let wx = (fx - (x0 as f64)).clamp(0.0, 1.0);
+                    let i00 = (y0 * src_w + x0) * 4;
+                    let i10 = (y0 * src_w + x1) * 4;
+                    let i01 = (y1 * src_w + x0) * 4;
+                    let i11 = (y1 * src_w + x1) * 4;
+                    let dst = (y * dst_w + x) * 4;
+                    for c in 0..4 {
+                        let top = raw_atlas_pixels[i00 + c] as f64 * (1.0 - wx)
+                            + raw_atlas_pixels[i10 + c] as f64 * wx;
+                        let bot = raw_atlas_pixels[i01 + c] as f64 * (1.0 - wx)
+                            + raw_atlas_pixels[i11 + c] as f64 * wx;
+                        out[dst + c] = (top * (1.0 - wy) + bot * wy).round().clamp(0.0, 255.0) as u8;
+                    }
+                }
+            }
+            atlas_width = new_w;
+            atlas_height = new_h;
+            Some(out)
+        } else {
+            None
+        };
+        let atlas_pixels: &[u8] = resized_atlas.as_deref().unwrap_or(raw_atlas_pixels);
         let atlas = device.create_texture_with_data(
             &queue,
             &wgpu::TextureDescriptor {

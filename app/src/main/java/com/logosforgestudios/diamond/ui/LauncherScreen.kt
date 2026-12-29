@@ -1559,41 +1559,19 @@ fun LauncherScreen(openControlEditorTrigger: Int = 0) {
             }
 
             if (showMicrosoftComingSoonDialog) {
-                AlertDialog(
-                    onDismissRequest = { showMicrosoftComingSoonDialog = false },
-                    icon = {
-                        Icon(
-                            imageVector = Icons.Rounded.Lock,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                    },
-                    title = {
-                        Text(
-                            text = "Microsoft Account Login",
-                            fontWeight = FontWeight.Bold,
-                        )
-                    },
-                    text = {
-                        Text(
-                            text = "Microsoft OAuth login is coming soon. Create an Offline Account right now to generate a valid Java UUID v3 and play immediately.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = GothicMutedSilver,
-                        )
-                    },
-                    confirmButton = {
-                        Button(
-                            onClick = {
-                                showMicrosoftComingSoonDialog = false
-                                showOfflineAccountDialog = true
-                            },
-                        ) {
-                            Text("Create Offline Account")
-                        }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { showMicrosoftComingSoonDialog = false }) {
-                            Text("Close")
+                MicrosoftDeviceLoginDialog(
+                    onDismiss = { showMicrosoftComingSoonDialog = false },
+                    onSignedIn = { profile ->
+                        engine.saveMicrosoftAccount(profile)
+                        accountsState = engine.loadAccounts()
+                        showMicrosoftComingSoonDialog = false
+                        if (profile.skinUrl.isNotBlank()) {
+                            scope.launch {
+                                com.logosforgestudios.diamond.auth.MicrosoftAuthClient.downloadImageToFile(
+                                    profile.skinUrl,
+                                    engine.customSkinFile(),
+                                )
+                            }
                         }
                     },
                 )
@@ -7485,11 +7463,12 @@ private fun SettingsTabContent(
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             TextButton(
                                                 onClick = {
-                                                    val nextSkin = if (acc.skinModel == "slim") "classic" else "slim"
+                                                    val isSlimNow = acc.skinModel.contains("slim", ignoreCase = true)
+                                                    val nextSkin = if (isSlimNow) "Classic (Steve)" else "Slim (Alex)"
                                                     onUpdateSkinModel(acc.uuid, nextSkin)
                                                 },
                                             ) {
-                                                Text(if (acc.skinModel == "slim") "Slim" else "Classic", maxLines = 1, softWrap = false)
+                                                Text(if (acc.skinModel.contains("slim", ignoreCase = true)) "Slim" else "Classic", maxLines = 1, softWrap = false)
                                             }
                                             IconButton(onClick = { onRemoveAccount(acc.uuid) }) {
                                                 Icon(Icons.Rounded.DeleteOutline, contentDescription = "Remove")

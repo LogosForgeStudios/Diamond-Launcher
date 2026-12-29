@@ -329,6 +329,18 @@ class HorizonGameActivity : NativeActivity() {
         val defaultVersionResourcesDir = File(File(File(baseDir, ".local"), "horizon-client"), activeVersionId)
         val resourcesDir = intent?.getStringExtra(EXTRA_RESOURCES_DIR)?.trim().orEmpty()
             .ifBlank { defaultVersionResourcesDir.absolutePath }
+        val skinModel = intent?.getStringExtra(EXTRA_SKIN_MODEL)?.trim()?.lowercase().orEmpty()
+            .ifBlank { "classic" }
+        val presentMode = intent?.getStringExtra(EXTRA_PRESENT_MODE)?.trim()?.lowercase().orEmpty()
+
+        runCatching {
+            android.system.Os.setenv("HORIZON_OFFLINE_SKIN_MODEL", skinModel, true)
+            if (presentMode.isNotBlank() && presentMode != "auto") {
+                android.system.Os.setenv("HORIZON_PRESENT_MODE", presentMode, true)
+            } else {
+                android.system.Os.unsetenv("HORIZON_PRESENT_MODE")
+            }
+        }
 
         activeGameHomeDir = resolvedInstanceDir
         HorizonNativeBridge.setActiveVersion(selectedProtocolId, activeVersionId)
@@ -2567,6 +2579,14 @@ class HorizonGameActivity : NativeActivity() {
         overlay.onHardwareMouseEvent = { ev ->
             handleHardwareMouseEvent(ev)
         }
+        overlay.onCapturedPointerEventCallback = { ev ->
+            handleCapturedPointerEvent(ev)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            overlay.setOnCapturedPointerListener { _, ev ->
+                handleCapturedPointerEvent(ev)
+            }
+        }
         val hasHudToggle = activeLayout.buttons.any { btn ->
             btn.normalizedSlots().any { it.value.equals("toggle_hud_controls", ignoreCase = true) }
         }
@@ -2969,13 +2989,38 @@ class HorizonGameActivity : NativeActivity() {
     }
 
     private fun handleCapturedPointerEvent(event: MotionEvent): Boolean {
+        if (!hardwareMouseConnected) {
+            hardwareMouseConnected = true
+            HorizonNativeBridge.setHardwareMouseConnected(true)
+        }
         if (cachedGamepadSettings.autoHideTouchControls) {
             setTouchControlsFadedByHardware(true)
         }
         when (event.actionMasked) {
-            MotionEvent.ACTION_MOVE -> {
-                val dx = event.x
-                val dy = event.y
+            MotionEvent.ACTION_MOVE, MotionEvent.ACTION_HOVER_MOVE -> {
+                var dx = 0f
+                var dy = 0f
+                val hist = event.historySize
+                for (i in 0 until hist) {
+                    val hrx = event.getHistoricalAxisValue(MotionEvent.AXIS_RELATIVE_X, i)
+                    val hry = event.getHistoricalAxisValue(MotionEvent.AXIS_RELATIVE_Y, i)
+                    if (hrx != 0f || hry != 0f) {
+                        dx += hrx
+                        dy += hry
+                    } else {
+                        dx += event.getHistoricalX(i)
+                        dy += event.getHistoricalY(i)
+                    }
+                }
+                val rx = event.getAxisValue(MotionEvent.AXIS_RELATIVE_X)
+                val ry = event.getAxisValue(MotionEvent.AXIS_RELATIVE_Y)
+                if (rx != 0f || ry != 0f) {
+                    dx += rx
+                    dy += ry
+                } else {
+                    dx += event.x
+                    dy += event.y
+                }
                 if (dx != 0f || dy != 0f) {
                     if (HorizonNativeBridge.isCursorCaptured()) {
                         postNativeCursorDelta(dx, dy)
@@ -3024,6 +3069,9 @@ class HorizonGameActivity : NativeActivity() {
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
         if (gamepadProcessor?.handleMotionEvent(event) == true) {
+            return true
+        }
+        if (handleHardwareMouseEvent(event)) {
             return true
         }
         return super.dispatchGenericMotionEvent(event)
@@ -3401,7 +3449,13 @@ class HorizonGameActivity : NativeActivity() {
                     return true
                 }
             }
-            val mappedKey = mapAndroidKeyCodeToHorizonKey(event.keyCode)
+            val mappedKey = mapAndroidKeyCodeToHorizonKey(event.keyCode) ?: when (event.scanCode) {
+                42 -> "lshift"
+                54 -> "rshift"
+                29 -> "lctrl"
+                97 -> "rctrl"
+                else -> null
+            }
             if (mappedKey != null) {
                 if (isDown && event.repeatCount > 0 &&
                     mappedKey != "backspace" &&
@@ -3886,6 +3940,8 @@ class HorizonGameActivity : NativeActivity() {
         const val EXTRA_RESOURCES_DIR = "horizon_resources_dir"
         const val EXTRA_GAME_PROTOCOL_ID = "horizon_game_protocol_id"
         const val EXTRA_ACTIVE_VERSION_ID = "horizon_active_version_id"
+        const val EXTRA_SKIN_MODEL = "horizon_skin_model"
+        const val EXTRA_PRESENT_MODE = "horizon_present_mode"
     }
 }
 
