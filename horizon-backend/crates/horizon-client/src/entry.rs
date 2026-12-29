@@ -311,9 +311,17 @@ impl Default for AndroidGamepadFeed {
 
 static ANDROID_GAMEPAD_FEED: std::sync::OnceLock<std::sync::Mutex<AndroidGamepadFeed>> =
     std::sync::OnceLock::new();
+static ANDROID_GAMEPAD_CONNECTED: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+static ANDROID_GAMEPAD_LAST_BUTTONS: std::sync::atomic::AtomicU32 =
+    std::sync::atomic::AtomicU32::new(0);
 
 fn android_gamepad_mutex() -> &'static std::sync::Mutex<AndroidGamepadFeed> {
     ANDROID_GAMEPAD_FEED.get_or_init(|| std::sync::Mutex::new(AndroidGamepadFeed::default()))
+}
+
+pub fn is_android_gamepad_connected() -> bool {
+    ANDROID_GAMEPAD_CONNECTED.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 pub fn set_android_gamepad_state(
@@ -327,7 +335,21 @@ pub fn set_android_gamepad_state(
     family: u32,
     connected: bool,
 ) {
-    if let Ok(mut feed) = android_gamepad_mutex().lock() {
+    let prev_connected = ANDROID_GAMEPAD_CONNECTED.swap(connected, std::sync::atomic::Ordering::Relaxed);
+    let prev_buttons = ANDROID_GAMEPAD_LAST_BUTTONS.swap(if connected { buttons } else { 0 }, std::sync::atomic::Ordering::Relaxed);
+    let discrete_change = prev_connected != connected || prev_buttons != buttons;
+    // Never stall the Android UI thread on high-frequency analog stick MotionEvents if the
+    // game loop currently holds the lock; only block on discrete button/connection transitions.
+    let guard = if discrete_change {
+        Some(android_gamepad_mutex().lock().unwrap_or_else(|e| e.into_inner()))
+    } else {
+        match android_gamepad_mutex().try_lock() {
+            Ok(g) => Some(g),
+            Err(std::sync::TryLockError::Poisoned(e)) => Some(e.into_inner()),
+            Err(std::sync::TryLockError::WouldBlock) => None,
+        }
+    };
+    if let Some(mut feed) = guard {
         let newly_pressed = buttons & !feed.buttons;
         feed.pending_buttons |= newly_pressed;
         let lt_c = if lt.is_finite() { lt.clamp(0.0, 1.0) } else { 0.0 };
@@ -367,7 +389,8 @@ pub fn set_android_gamepad_settings(
     deadzone: f32,
     cursor_speed: f32,
 ) {
-    if let Ok(mut feed) = android_gamepad_mutex().lock() {
+    let mut feed = android_gamepad_mutex().lock().unwrap_or_else(|e| e.into_inner());
+    {
         feed.look_sensitivity = if look_sensitivity.is_finite() {
             look_sensitivity.clamp(0.1, 3.0)
         } else {
@@ -389,7 +412,12 @@ pub fn set_android_gamepad_settings(
 }
 
 pub fn poll_android_gamepad_state() -> Option<(horizon_client::gamepad::PadState, u32)> {
-    let mut feed = android_gamepad_mutex().lock().ok()?;
+    if !ANDROID_GAMEPAD_CONNECTED.load(std::sync::atomic::Ordering::Relaxed)
+        && ANDROID_GAMEPAD_LAST_BUTTONS.load(std::sync::atomic::Ordering::Relaxed) == 0
+    {
+        return None;
+    }
+    let mut feed = android_gamepad_mutex().lock().unwrap_or_else(|e| e.into_inner());
     if !feed.connected && feed.buttons == 0 && feed.pending_buttons == 0 {
         return None;
     }
@@ -408,7 +436,7 @@ pub fn poll_android_gamepad_state() -> Option<(horizon_client::gamepad::PadState
 }
 
 pub fn take_android_gamepad_settings() -> Option<(f32, bool, f32, f32)> {
-    let mut feed = android_gamepad_mutex().lock().ok()?;
+    let mut feed = android_gamepad_mutex().lock().unwrap_or_else(|e| e.into_inner());
     if !feed.settings_dirty {
         return None;
     }

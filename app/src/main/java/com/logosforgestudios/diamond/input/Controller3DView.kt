@@ -216,9 +216,11 @@ fun Controller3DCanvas(
     )
 
     Canvas(modifier = modifier) {
+        if (size.width <= 1f || size.height <= 1f) return@Canvas
         val cx = size.width * 0.5f
         val cy = size.height * 0.52f
         val scale = minOf(size.width / 340f, size.height / 210f)
+        if (!scale.isFinite() || scale <= 0.001f) return@Canvas
 
         val yaw = (visualState.lx * 0.24f + visualState.rx * 0.16f + sin(idlePhase) * 0.08f)
         val pitch = (-0.22f + visualState.ly * 0.14f + visualState.ry * 0.12f + cos(idlePhase) * 0.04f)
@@ -246,7 +248,7 @@ fun Controller3DCanvas(
             brush = Brush.radialGradient(
                 colors = listOf(Color(0x66000000), Color.Transparent),
                 center = Offset(cx, cy + 72f * scale),
-                radius = 128f * scale,
+                radius = (128f * scale).coerceAtLeast(1f),
             ),
             topLeft = Offset(cx - 125f * scale, cy + 52f * scale),
             size = Size(250f * scale, 40f * scale),
@@ -384,7 +386,8 @@ private fun DrawScope.drawTrigger3D(
     scale: Float,
 ) {
     val sx = if (leftSide) -78f else 78f
-    val pressOffset = depthAmount.coerceIn(0f, 1f) * 14f
+    val clampedDepth = if (depthAmount.isFinite()) depthAmount.coerceIn(0f, 1f) else 0f
+    val pressOffset = clampedDepth * 14f
     val p1 = project(sx - 20f, -68f + pressOffset, -14f)
     val p2 = project(sx + 20f, -68f + pressOffset, -14f)
     val p3 = project(sx + 22f, -46f, -6f)
@@ -396,8 +399,9 @@ private fun DrawScope.drawTrigger3D(
         lineTo(p4.x, p4.y)
         close()
     }
-    val fill = if (highlighted) Color(0xFF4C9BFF).copy(alpha = 0.55f + depthAmount * 0.45f) else Color(0xFF252B3B)
-    val stroke = if (highlighted) Color.White.copy(alpha = pulse) else Color(0xFF6B7792)
+    val safePulse = if (pulse.isFinite()) pulse.coerceIn(0f, 1f) else 0.7f
+    val fill = if (highlighted) Color(0xFF4C9BFF).copy(alpha = (0.55f + clampedDepth * 0.45f).coerceIn(0f, 1f)) else Color(0xFF252B3B)
+    val stroke = if (highlighted) Color.White.copy(alpha = safePulse) else Color(0xFF6B7792)
     drawPath(path = path, color = fill)
     drawPath(path = path, color = stroke, style = Stroke(width = 1.6f * scale, join = StrokeJoin.Round))
 }
@@ -563,12 +567,16 @@ fun ControllerCalibrationDialog(
                                 true
                             },
                             onMotionCaptured = { ev ->
-                                val lx = ev.getAxisValue(MotionEvent.AXIS_X)
-                                val ly = ev.getAxisValue(MotionEvent.AXIS_Y)
-                                val z = ev.getAxisValue(MotionEvent.AXIS_Z)
-                                val rz = ev.getAxisValue(MotionEvent.AXIS_RZ)
-                                val rxAlt = ev.getAxisValue(MotionEvent.AXIS_RX)
-                                val ryAlt = ev.getAxisValue(MotionEvent.AXIS_RY)
+                                fun safeAxis(ax: Int): Float {
+                                    val v = ev.getAxisValue(ax)
+                                    return if (v.isFinite()) v.coerceIn(-1f, 1f) else 0f
+                                }
+                                val lx = safeAxis(MotionEvent.AXIS_X)
+                                val ly = safeAxis(MotionEvent.AXIS_Y)
+                                val z = safeAxis(MotionEvent.AXIS_Z)
+                                val rz = safeAxis(MotionEvent.AXIS_RZ)
+                                val rxAlt = safeAxis(MotionEvent.AXIS_RX)
+                                val ryAlt = safeAxis(MotionEvent.AXIS_RY)
                                 val rx = if (abs(z) + abs(rz) >= abs(rxAlt) + abs(ryAlt)) {
                                     if (step == 1 && hypot(z.toDouble(), rz.toDouble()) > 0.35) {
                                         detectedRStickX = MotionEvent.AXIS_Z
@@ -605,7 +613,7 @@ fun ControllerCalibrationDialog(
                                 var ltVal = 0f
                                 var rtVal = 0f
                                 for (ax in ltCandidates) {
-                                    val v = ev.getAxisValue(ax)
+                                    val v = safeAxis(ax).coerceIn(0f, 1f)
                                     if (v > ltVal) {
                                         ltVal = v
                                         if (step == 2 && v > 0.35f) {
@@ -615,7 +623,7 @@ fun ControllerCalibrationDialog(
                                     }
                                 }
                                 for (ax in rtCandidates) {
-                                    val v = ev.getAxisValue(ax)
+                                    val v = safeAxis(ax).coerceIn(0f, 1f)
                                     if (v > rtVal) {
                                         rtVal = v
                                         if (step == 3 && v > 0.35f) {
@@ -630,10 +638,10 @@ fun ControllerCalibrationDialog(
                                     ly = ly,
                                     rx = rx,
                                     ry = ry,
-                                    lt = ltVal,
-                                    rt = rtVal,
-                                    hatX = ev.getAxisValue(MotionEvent.AXIS_HAT_X),
-                                    hatY = ev.getAxisValue(MotionEvent.AXIS_HAT_Y),
+                                    lt = ltVal.coerceIn(0f, 1f),
+                                    rt = rtVal.coerceIn(0f, 1f),
+                                    hatX = safeAxis(MotionEvent.AXIS_HAT_X),
+                                    hatY = safeAxis(MotionEvent.AXIS_HAT_Y),
                                 )
                                 true
                             },

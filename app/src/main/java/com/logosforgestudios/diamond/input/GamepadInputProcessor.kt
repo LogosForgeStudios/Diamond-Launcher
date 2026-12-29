@@ -23,6 +23,7 @@ class GamepadInputProcessor(
     private var settings: GamepadSettings = GamepadConfigStore.loadSettings(context)
     private var activeGamepad: DetectedGamepad? = null
     private var activeCalibration: GamepadCalibration = GamepadCalibration()
+    private val calibrationCache = HashMap<String, GamepadCalibration>()
 
     private var digitalButtonsMask: Int = 0
     private var hatDpadMask: Int = 0
@@ -34,23 +35,46 @@ class GamepadInputProcessor(
     private var rightTriggerAxis: Float = 0f
     private var connected: Boolean = false
 
+    private var lastPushedButtons: Int = Int.MIN_VALUE
+    private var lastPushedLx: Float = Float.NaN
+    private var lastPushedLy: Float = Float.NaN
+    private var lastPushedRx: Float = Float.NaN
+    private var lastPushedRy: Float = Float.NaN
+    private var lastPushedLt: Float = Float.NaN
+    private var lastPushedRt: Float = Float.NaN
+    private var lastPushedFamily: Int = -1
+    private var lastPushedConnected: Boolean = false
+    private var lastActivityNotifyMs: Long = 0L
+    private var lastActivityGamepadId: Int = Int.MIN_VALUE
+
+    private fun getCachedCalibration(gp: DetectedGamepad): GamepadCalibration {
+        return calibrationCache.getOrPut(gp.profileKey) {
+            GamepadConfigStore.loadCalibration(context, gp.profileKey)
+                ?: GamepadCalibration(profileKey = gp.profileKey, deviceName = gp.name)
+        }
+    }
+
     fun reloadConfig() {
         settings = GamepadConfigStore.loadSettings(context)
+        calibrationCache.clear()
         activeGamepad?.let { gp ->
-            activeCalibration = GamepadConfigStore.loadCalibration(context, gp.profileKey)
-                ?: GamepadCalibration(profileKey = gp.profileKey, deviceName = gp.name)
+            activeCalibration = getCachedCalibration(gp)
         }
         syncSettingsToNative()
     }
 
     fun setActiveGamepad(gamepad: DetectedGamepad?) {
+        val sameGamepad = activeGamepad != null && gamepad != null &&
+            activeGamepad?.deviceId == gamepad.deviceId &&
+            activeGamepad?.profileKey == gamepad.profileKey
         activeGamepad = gamepad
         connected = gamepad != null
         if (gamepad != null) {
-            activeCalibration = GamepadConfigStore.loadCalibration(context, gamepad.profileKey)
-                ?: GamepadCalibration(profileKey = gamepad.profileKey, deviceName = gamepad.name)
-            syncSettingsToNative()
-            pushStateToNative()
+            if (!sameGamepad) {
+                activeCalibration = getCachedCalibration(gamepad)
+                syncSettingsToNative()
+            }
+            pushStateToNative(force = !sameGamepad)
         } else {
             releaseAll()
         }
@@ -76,6 +100,16 @@ class GamepadInputProcessor(
         rightStickY = 0f
         leftTriggerAxis = 0f
         rightTriggerAxis = 0f
+        val fam = familyCode()
+        lastPushedButtons = 0
+        lastPushedLx = 0f
+        lastPushedLy = 0f
+        lastPushedRx = 0f
+        lastPushedRy = 0f
+        lastPushedLt = 0f
+        lastPushedRt = 0f
+        lastPushedFamily = fam
+        lastPushedConnected = false
         HorizonNativeBridge.pushGamepadState(
             buttons = 0,
             lx = 0f,
@@ -84,7 +118,7 @@ class GamepadInputProcessor(
             ry = 0f,
             lt = 0f,
             rt = 0f,
-            family = familyCode(),
+            family = fam,
             connected = false,
         )
     }
@@ -108,19 +142,58 @@ class GamepadInputProcessor(
         ControllerFamily.GENERIC -> 1
     }
 
-    private fun pushStateToNative() {
+    private fun notifyActivityThrottled(force: Boolean = false) {
+        val now = SystemClock.uptimeMillis()
+        val gpId = activeGamepad?.deviceId ?: -1
+        if (force || gpId != lastActivityGamepadId || now - lastActivityNotifyMs >= 250L) {
+            lastActivityNotifyMs = now
+            lastActivityGamepadId = gpId
+            onGamepadActivity(activeGamepad)
+        }
+    }
+
+    private fun pushStateToNative(force: Boolean = false) {
         val combinedButtons = digitalButtonsMask or hatDpadMask
-        val lt = if ((combinedButtons and BIT_LT) != 0) maxOf(leftTriggerAxis, 1f) else leftTriggerAxis
-        val rt = if ((combinedButtons and BIT_RT) != 0) maxOf(rightTriggerAxis, 1f) else rightTriggerAxis
+        val lx = if (leftStickX.isFinite()) leftStickX.coerceIn(-1f, 1f) else 0f
+        val ly = if (leftStickY.isFinite()) (-leftStickY).coerceIn(-1f, 1f) else 0f
+        val rx = if (rightStickX.isFinite()) rightStickX.coerceIn(-1f, 1f) else 0f
+        val ry = if (rightStickY.isFinite()) (-rightStickY).coerceIn(-1f, 1f) else 0f
+        val rawLt = if (leftTriggerAxis.isFinite()) leftTriggerAxis.coerceIn(0f, 1f) else 0f
+        val rawRt = if (rightTriggerAxis.isFinite()) rightTriggerAxis.coerceIn(0f, 1f) else 0f
+        val lt = if ((combinedButtons and BIT_LT) != 0) maxOf(rawLt, 1f) else rawLt
+        val rt = if ((combinedButtons and BIT_RT) != 0) maxOf(rawRt, 1f) else rawRt
+        val fam = familyCode()
+        if (!force &&
+            combinedButtons == lastPushedButtons &&
+            fam == lastPushedFamily &&
+            lastPushedConnected &&
+            abs(lx - lastPushedLx) < 0.002f &&
+            abs(ly - lastPushedLy) < 0.002f &&
+            abs(rx - lastPushedRx) < 0.002f &&
+            abs(ry - lastPushedRy) < 0.002f &&
+            abs(lt - lastPushedLt) < 0.005f &&
+            abs(rt - lastPushedRt) < 0.005f
+        ) {
+            return
+        }
+        lastPushedButtons = combinedButtons
+        lastPushedLx = lx
+        lastPushedLy = ly
+        lastPushedRx = rx
+        lastPushedRy = ry
+        lastPushedLt = lt
+        lastPushedRt = rt
+        lastPushedFamily = fam
+        lastPushedConnected = true
         HorizonNativeBridge.pushGamepadState(
             buttons = combinedButtons,
-            lx = leftStickX,
-            ly = -leftStickY,
-            rx = rightStickX,
-            ry = -rightStickY,
+            lx = lx,
+            ly = ly,
+            rx = rx,
+            ry = ry,
             lt = lt,
             rt = rt,
-            family = familyCode(),
+            family = fam,
             connected = true,
         )
     }
@@ -139,11 +212,11 @@ class GamepadInputProcessor(
         connected = true
         if (pressed) {
             digitalButtonsMask = digitalButtonsMask or bit
-            onGamepadActivity(activeGamepad)
+            notifyActivityThrottled()
         } else {
             digitalButtonsMask = digitalButtonsMask and bit.inv()
         }
-        pushStateToNative()
+        pushStateToNative(force = true)
         return true
     }
 
@@ -201,7 +274,7 @@ class GamepadInputProcessor(
         if (abs(lx) > 0.05f || abs(ly) > 0.05f || abs(rx) > 0.05f || abs(ry) > 0.05f ||
             leftTriggerAxis > 0.25f || rightTriggerAxis > 0.25f || hatDpadMask != 0
         ) {
-            onGamepadActivity(activeGamepad)
+            notifyActivityThrottled()
         }
         pushStateToNative()
         return true
@@ -209,19 +282,23 @@ class GamepadInputProcessor(
 
     private fun ensureGamepadFromDevice(device: InputDevice?) {
         if (device == null) return
-        if (activeGamepad != null && activeGamepad?.deviceId == device.id) return
-        val name = device.name?.trim().orEmpty().ifBlank { "Controller" }
-        val lower = name.lowercase(java.util.Locale.US)
-        val gp = DetectedGamepad(
-            deviceId = device.id,
-            name = name,
-            descriptor = device.descriptor.orEmpty(),
-            vendorId = device.vendorId,
-            productId = device.productId,
-            family = HardwareInputDetector.detectControllerFamily(device.vendorId, device.productId, lower),
-            supportedAxes = device.motionRanges.map { it.axis }.distinct(),
-            hasRumble = false,
-        )
+        val id = runCatching { device.id }.getOrNull() ?: return
+        if (activeGamepad != null && activeGamepad?.deviceId == id) return
+        val gp = runCatching {
+            val name = device.name?.trim().orEmpty().ifBlank { "Controller" }
+            val lower = name.lowercase(java.util.Locale.US)
+            val axes = runCatching { device.motionRanges.map { it.axis }.distinct() }.getOrDefault(emptyList())
+            DetectedGamepad(
+                deviceId = id,
+                name = name,
+                descriptor = device.descriptor.orEmpty(),
+                vendorId = device.vendorId,
+                productId = device.productId,
+                family = HardwareInputDetector.detectControllerFamily(device.vendorId, device.productId, lower),
+                supportedAxes = axes,
+                hasRumble = false,
+            )
+        }.getOrNull() ?: return
         setActiveGamepad(gp)
     }
 
@@ -253,26 +330,34 @@ class GamepadInputProcessor(
         restValue: Float,
     ): Float {
         var v = event.getAxisValue(calibratedAxis)
+        if (!v.isFinite()) v = 0f
         if (v == 0f && calibratedAxis != primaryAxis) {
-            v = event.getAxisValue(primaryAxis)
+            val p = event.getAxisValue(primaryAxis)
+            if (p.isFinite()) v = p
         }
         if (v == 0f) {
             val fb = event.getAxisValue(fallbackAxis)
-            if (fb > 0f) v = fb
+            if (fb.isFinite() && fb > 0f) v = fb
         }
-        return if (restValue < -0.5f) {
-            ((v - restValue) / (1f - restValue).coerceAtLeast(0.1f)).coerceIn(0f, 1f)
+        val safeRest = if (restValue.isFinite()) restValue else 0f
+        val out = if (safeRest < -0.5f) {
+            (v - safeRest) / (1f - safeRest).coerceAtLeast(0.1f)
         } else {
-            v.coerceIn(0f, 1f)
+            v
         }
+        return if (out.isFinite()) out.coerceIn(0f, 1f) else 0f
     }
 
     private fun applyRadialDeadzone(x: Float, y: Float, deadzone: Float): Pair<Float, Float> {
+        if (!x.isFinite() || !y.isFinite()) return 0f to 0f
         val mag = hypot(x.toDouble(), y.toDouble()).toFloat()
-        if (mag <= deadzone) return 0f to 0f
+        if (!mag.isFinite() || mag <= deadzone || mag <= 1e-6f) return 0f to 0f
         val norm = ((mag - deadzone) / (1f - deadzone).coerceAtLeast(0.05f)).coerceIn(0f, 1f)
         val scale = norm / mag
-        return (x * scale) to (y * scale)
+        val ox = x * scale
+        val oy = y * scale
+        if (!ox.isFinite() || !oy.isFinite()) return 0f to 0f
+        return ox.coerceIn(-1f, 1f) to oy.coerceIn(-1f, 1f)
     }
 
     fun getLastFrameTimestampMs(): Long = SystemClock.uptimeMillis()

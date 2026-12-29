@@ -386,7 +386,7 @@ impl Game<'_> {
             self.settings.controller.look_deadzone = deadzone;
             self.settings.controller.pointer_speed = cursor_speed;
         } else if !self.settings.controller.enabled
-            && crate::entry::poll_android_gamepad_state().is_some()
+            && crate::entry::is_android_gamepad_connected()
         {
             self.settings.controller.enabled = true;
         }

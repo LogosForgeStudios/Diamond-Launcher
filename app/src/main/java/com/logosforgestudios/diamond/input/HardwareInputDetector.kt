@@ -84,7 +84,8 @@ object HardwareInputSessionFlags {
     var launcherKbmDialogShownThisLaunch: Boolean = false
 
     @Volatile
-    var launcherGamepadPromptShownKeys: MutableSet<String> = mutableSetOf()
+    var launcherGamepadPromptShownKeys: MutableSet<String> =
+        java.util.Collections.synchronizedSet(mutableSetOf())
 }
 
 class HardwareInputDetector(
@@ -184,43 +185,47 @@ class HardwareInputDetector(
         val gamepads = mutableListOf<DetectedGamepad>()
 
         for (id in ids) {
-            val device = InputDevice.getDevice(id) ?: continue
-            if (device.isVirtual) continue
-            val name = device.name?.trim().orEmpty().ifBlank { "Input Device #$id" }
-            val lower = name.lowercase(Locale.US)
+            runCatching {
+                val device = InputDevice.getDevice(id) ?: return@runCatching
+                if (device.isVirtual) return@runCatching
+                val name = device.name?.trim().orEmpty().ifBlank { "Input Device #$id" }
+                val lower = name.lowercase(Locale.US)
 
-            if (isGamepadDevice(device)) {
-                val axes = device.motionRanges
-                    .filter { (it.source and InputDevice.SOURCE_JOYSTICK) != 0 || (it.source and InputDevice.SOURCE_GAMEPAD) != 0 }
-                    .map { it.axis }
-                    .distinct()
-                val hasRumble = runCatching {
-                    @Suppress("DEPRECATION")
-                    device.vibrator.hasVibrator()
-                }.getOrDefault(false)
-                gamepads.add(
-                    DetectedGamepad(
-                        deviceId = id,
-                        name = name,
-                        descriptor = device.descriptor.orEmpty(),
-                        vendorId = device.vendorId,
-                        productId = device.productId,
-                        family = detectControllerFamily(device.vendorId, device.productId, lower),
-                        supportedAxes = axes,
-                        hasRumble = hasRumble,
-                    ),
-                )
-                continue
-            }
-
-            if (isPhysicalKeyboard(device, lower)) {
-                if (keyboards.none { it.equals(name, ignoreCase = true) }) {
-                    keyboards.add(name)
+                if (isGamepadDevice(device)) {
+                    val axes = runCatching {
+                        device.motionRanges
+                            .filter { (it.source and InputDevice.SOURCE_JOYSTICK) != 0 || (it.source and InputDevice.SOURCE_GAMEPAD) != 0 }
+                            .map { it.axis }
+                            .distinct()
+                    }.getOrDefault(emptyList())
+                    val hasRumble = runCatching {
+                        @Suppress("DEPRECATION")
+                        device.vibrator.hasVibrator()
+                    }.getOrDefault(false)
+                    gamepads.add(
+                        DetectedGamepad(
+                            deviceId = id,
+                            name = name,
+                            descriptor = device.descriptor.orEmpty(),
+                            vendorId = device.vendorId,
+                            productId = device.productId,
+                            family = detectControllerFamily(device.vendorId, device.productId, lower),
+                            supportedAxes = axes,
+                            hasRumble = hasRumble,
+                        ),
+                    )
+                    return@runCatching
                 }
-            }
-            if (isPhysicalMouse(device, lower)) {
-                if (mice.none { it.equals(name, ignoreCase = true) }) {
-                    mice.add(name)
+
+                if (isPhysicalKeyboard(device, lower)) {
+                    if (keyboards.none { it.equals(name, ignoreCase = true) }) {
+                        keyboards.add(name)
+                    }
+                }
+                if (isPhysicalMouse(device, lower)) {
+                    if (mice.none { it.equals(name, ignoreCase = true) }) {
+                        mice.add(name)
+                    }
                 }
             }
         }

@@ -2824,7 +2824,7 @@ class HorizonGameActivity : NativeActivity() {
                             else -> InputToastIcon.MOUSE
                         }
                         topRightToastView?.showToast(ev.title, ev.subtitle, icon)
-                        if (GamepadConfigStore.loadSettings(this).autoHideTouchControls) {
+                        if (cachedGamepadSettings.autoHideTouchControls) {
                             setTouchControlsFadedByHardware(true)
                         }
                     }
@@ -2834,8 +2834,7 @@ class HorizonGameActivity : NativeActivity() {
                             "${ev.gamepad.name} (${ev.gamepad.family.displayName})",
                             InputToastIcon.GAMEPAD,
                         )
-                        val cfg = GamepadConfigStore.loadSettings(this)
-                        if (cfg.autoHideTouchControls) {
+                        if (cachedGamepadSettings.autoHideTouchControls) {
                             setTouchControlsFadedByHardware(true)
                         }
                     }
@@ -2923,7 +2922,7 @@ class HorizonGameActivity : NativeActivity() {
                 st.keyboardMouseDeviceSubtitle(),
                 icon,
             )
-            if (GamepadConfigStore.loadSettings(this).autoHideTouchControls) {
+            if (cachedGamepadSettings.autoHideTouchControls) {
                 setTouchControlsFadedByHardware(true)
             }
         } else if (st.hasGamepad) {
@@ -2935,7 +2934,7 @@ class HorizonGameActivity : NativeActivity() {
                     "${gp.name} (${gp.family.displayName})",
                     InputToastIcon.GAMEPAD,
                 )
-                if (GamepadConfigStore.loadSettings(this).autoHideTouchControls) {
+                if (cachedGamepadSettings.autoHideTouchControls) {
                     setTouchControlsFadedByHardware(true)
                 }
             }
@@ -2944,8 +2943,14 @@ class HorizonGameActivity : NativeActivity() {
 
     private fun setTouchControlsFadedByHardware(fadeOut: Boolean) {
         val effectiveFade = fadeOut && cachedGamepadSettings.autoHideTouchControls
+        val ov = touchOverlay ?: run {
+            touchControlsFadedByHardware = effectiveFade
+            return
+        }
+        if (touchControlsFadedByHardware == effectiveFade && ov.visibility == View.VISIBLE) {
+            return
+        }
         touchControlsFadedByHardware = effectiveFade
-        val ov = touchOverlay ?: return
         ov.visibility = View.VISIBLE
         ov.alpha = 1f
         ov.setHardwareControlsHidden(effectiveFade)

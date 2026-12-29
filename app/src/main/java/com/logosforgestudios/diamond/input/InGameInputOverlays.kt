@@ -263,10 +263,17 @@ class ControllerHudTipsOverlay(context: Context) : View(context) {
         cursorCaptured: Boolean,
         shouldShow: Boolean,
     ) {
-        settings = newSettings
-        family = newSettings.resolveFamily(detectedFamily)
-        inGameplayMode = cursorCaptured
+        val nextFamily = newSettings.resolveFamily(detectedFamily)
         val targetVisible = shouldShow && newSettings.showHudTips
+        val visualChanged = settings != newSettings ||
+            family != nextFamily ||
+            inGameplayMode != cursorCaptured ||
+            tipsVisible != targetVisible
+        if (!visualChanged) return
+
+        settings = newSettings
+        family = nextFamily
+        inGameplayMode = cursorCaptured
         if (targetVisible != tipsVisible) {
             tipsVisible = targetVisible
             animate().cancel()
