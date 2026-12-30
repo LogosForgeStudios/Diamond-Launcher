@@ -363,6 +363,10 @@ class HorizonGameActivity : NativeActivity() {
         configureWindowCutoutMode()
         applyHighestRefreshRate()
         super.onCreate(savedInstanceState)
+        // Detach NativeActivity's AInputQueue before ViewRootImpl attaches so Android's
+        // InputDispatcher never waits 5s on android_main's ALooper during Vulkan pipeline
+        // compilation or world loading (all Android input flows through HorizonNativeBridge).
+        runCatching { window.takeInputQueue(null) }
         window.setSoftInputMode(
             WindowManager.LayoutParams.SOFT_INPUT_STATE_UNCHANGED or
                 WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING,
@@ -2691,76 +2695,37 @@ class HorizonGameActivity : NativeActivity() {
     }
 
     private fun postNativeKey(key: String, pressed: Boolean) {
-        if (inputDispatchExecutor.isShutdown) return
-        runCatching {
-            inputDispatchExecutor.execute {
-                HorizonNativeBridge.sendKey(key, pressed)
-            }
-        }
+        HorizonNativeBridge.sendKey(key, pressed)
     }
 
     private fun postNativeKeyTap(key: String) {
-        if (inputDispatchExecutor.isShutdown) return
-        runCatching {
-            inputDispatchExecutor.execute {
-                HorizonNativeBridge.sendKey(key, true)
-                HorizonNativeBridge.sendKey(key, false)
-            }
-        }
+        HorizonNativeBridge.sendKey(key, true)
+        HorizonNativeBridge.sendKey(key, false)
     }
 
     private fun postNativeTextCommit(text: String) {
-        if (text.isEmpty() || inputDispatchExecutor.isShutdown) return
-        runCatching {
-            inputDispatchExecutor.execute {
-                HorizonNativeBridge.sendTextCommit(text)
-            }
-        }
+        if (text.isEmpty()) return
+        HorizonNativeBridge.sendTextCommit(text)
     }
 
     private fun postNativeDismissIme() {
-        if (inputDispatchExecutor.isShutdown) return
-        runCatching {
-            inputDispatchExecutor.execute {
-                HorizonNativeBridge.dismissIme()
-            }
-        }
+        HorizonNativeBridge.dismissIme()
     }
 
     private fun postNativeMouseButton(button: Int, pressed: Boolean) {
-        if (inputDispatchExecutor.isShutdown) return
-        runCatching {
-            inputDispatchExecutor.execute {
-                HorizonNativeBridge.sendMouseButton(button, pressed)
-            }
-        }
+        HorizonNativeBridge.sendMouseButton(button, pressed)
     }
 
     private fun postNativeCursorDelta(dx: Float, dy: Float) {
-        if (inputDispatchExecutor.isShutdown) return
-        runCatching {
-            inputDispatchExecutor.execute {
-                HorizonNativeBridge.sendCursorDelta(dx, dy)
-            }
-        }
+        HorizonNativeBridge.sendCursorDelta(dx, dy)
     }
 
     private fun postNativeCursorPos(x: Float, y: Float) {
-        if (inputDispatchExecutor.isShutdown) return
-        runCatching {
-            inputDispatchExecutor.execute {
-                HorizonNativeBridge.sendCursorPos(x, y)
-            }
-        }
+        HorizonNativeBridge.sendCursorPos(x, y)
     }
 
     private fun postNativeScroll(dx: Float, dy: Float) {
-        if (inputDispatchExecutor.isShutdown) return
-        runCatching {
-            inputDispatchExecutor.execute {
-                HorizonNativeBridge.sendScroll(dx, dy)
-            }
-        }
+        HorizonNativeBridge.sendScroll(dx, dy)
     }
 
     private fun syncPointerSettingsToNative() {
@@ -3820,6 +3785,9 @@ class HorizonGameActivity : NativeActivity() {
                 applyWindowAspectAndStretch()
                 syncAndroidClipboardToNative()
             }
+        } else {
+            gamepadProcessor?.releaseAll()
+            touchOverlay?.releaseAllActiveInputs()
         }
     }
 

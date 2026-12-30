@@ -25,6 +25,10 @@ class GamepadInputProcessor(
     private var activeCalibration: GamepadCalibration = GamepadCalibration()
     private val calibrationCache = HashMap<String, GamepadCalibration>()
 
+    private val pressedKeyCodes = HashSet<Int>()
+    private val latestAxes = HashMap<Int, Float>()
+    private val activeDirectKeys = HashSet<String>()
+
     private var digitalButtonsMask: Int = 0
     private var hatDpadMask: Int = 0
     private var leftStickX: Float = 0f
@@ -34,6 +38,11 @@ class GamepadInputProcessor(
     private var leftTriggerAxis: Float = 0f
     private var rightTriggerAxis: Float = 0f
     private var connected: Boolean = false
+
+    private var detectedRightStickXAxis: Int = MotionEvent.AXIS_Z
+    private var detectedRightStickYAxis: Int = MotionEvent.AXIS_RZ
+    private var observedNegativeLTrigger: Boolean = false
+    private var observedNegativeRTrigger: Boolean = false
 
     private var lastPushedButtons: Int = Int.MIN_VALUE
     private var lastPushedLx: Float = Float.NaN
@@ -72,6 +81,20 @@ class GamepadInputProcessor(
         if (gamepad != null) {
             if (!sameGamepad) {
                 activeCalibration = getCachedCalibration(gamepad)
+                observedNegativeLTrigger = false
+                observedNegativeRTrigger = false
+                val axes = gamepad.supportedAxes
+                if (!activeCalibration.calibrated &&
+                    !axes.contains(MotionEvent.AXIS_Z) &&
+                    axes.contains(MotionEvent.AXIS_RX) &&
+                    axes.contains(MotionEvent.AXIS_RY)
+                ) {
+                    detectedRightStickXAxis = MotionEvent.AXIS_RX
+                    detectedRightStickYAxis = MotionEvent.AXIS_RY
+                } else {
+                    detectedRightStickXAxis = activeCalibration.rStickXAxis
+                    detectedRightStickYAxis = activeCalibration.rStickYAxis
+                }
                 syncSettingsToNative()
             }
             pushStateToNative(force = !sameGamepad)
@@ -91,7 +114,19 @@ class GamepadInputProcessor(
         releaseAll()
     }
 
+    private fun releaseDirectKeys() {
+        if (activeDirectKeys.isNotEmpty()) {
+            for (k in activeDirectKeys) {
+                postKey(k, false)
+            }
+            activeDirectKeys.clear()
+        }
+    }
+
     fun releaseAll() {
+        releaseDirectKeys()
+        pressedKeyCodes.clear()
+        latestAxes.clear()
         digitalButtonsMask = 0
         hatDpadMask = 0
         leftStickX = 0f
@@ -125,12 +160,13 @@ class GamepadInputProcessor(
 
     private fun syncSettingsToNative() {
         val lookSens = (settings.lookSensitivityPercent / 200f).coerceIn(0.1f, 3.0f)
-        val deadzone = (settings.deadzonePercent / 100f).coerceIn(0.05f, 0.45f)
         val cursorSpeed = (settings.cursorSpeedPercent / 100f).coerceIn(0.3f, 3.0f)
+        // GamepadInputProcessor already applies the calibrated radial deadzone once;
+        // pass 0f to native so pad.rs never applies a second stacked deadzone.
         HorizonNativeBridge.setGamepadSettings(
             lookSensitivity = lookSens,
             invertY = settings.invertY,
-            deadzone = deadzone,
+            deadzone = 0f,
             cursorSpeed = cursorSpeed,
         )
     }
@@ -152,16 +188,140 @@ class GamepadInputProcessor(
         }
     }
 
+    private fun isBindingActive(binding: GamepadBinding): Boolean = when (binding) {
+        is GamepadBinding.Button -> {
+            if (pressedKeyCodes.contains(binding.keyCode)) {
+                true
+            } else {
+                when (binding.keyCode) {
+                    KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_7 -> leftTriggerAxis >= 0.40f
+                    KeyEvent.KEYCODE_BUTTON_R2, KeyEvent.KEYCODE_BUTTON_8 -> rightTriggerAxis >= 0.40f
+                    KeyEvent.KEYCODE_DPAD_UP -> (hatDpadMask and BIT_DPAD_UP) != 0
+                    KeyEvent.KEYCODE_DPAD_DOWN -> (hatDpadMask and BIT_DPAD_DOWN) != 0
+                    KeyEvent.KEYCODE_DPAD_LEFT -> (hatDpadMask and BIT_DPAD_LEFT) != 0
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> (hatDpadMask and BIT_DPAD_RIGHT) != 0
+                    else -> false
+                }
+            }
+        }
+        is GamepadBinding.Axis -> {
+            val raw = when (binding.axis) {
+                MotionEvent.AXIS_LTRIGGER, MotionEvent.AXIS_BRAKE -> leftTriggerAxis
+                MotionEvent.AXIS_RTRIGGER, MotionEvent.AXIS_GAS -> rightTriggerAxis
+                else -> latestAxes[binding.axis] ?: 0f
+            }
+            if (binding.positive) raw >= binding.threshold else raw <= -binding.threshold
+        }
+    }
+
+    private fun syncDirectGameplayKey(key: String, active: Boolean) {
+        if (active) {
+            if (activeDirectKeys.add(key)) {
+                postKey(key, true)
+            }
+        } else {
+            if (activeDirectKeys.remove(key)) {
+                postKey(key, false)
+            }
+        }
+    }
+
+    private fun resolveGameplayButtonsAndTriggers(): Triple<Int, Float, Float> {
+        val captured = HorizonNativeBridge.isCursorCaptured()
+        val rawButtons = digitalButtonsMask or hatDpadMask
+        val rawLt = if (leftTriggerAxis.isFinite()) leftTriggerAxis.coerceIn(0f, 1f) else 0f
+        val rawRt = if (rightTriggerAxis.isFinite()) rightTriggerAxis.coerceIn(0f, 1f) else 0f
+
+        if (!captured) {
+            // In menus/inventory, use standard positional buttons for native controller navigation.
+            releaseDirectKeys()
+            val lt = if ((rawButtons and BIT_LT) != 0) maxOf(rawLt, 1f) else rawLt
+            val rt = if ((rawButtons and BIT_RT) != 0) maxOf(rawRt, 1f) else rawRt
+            return Triple(rawButtons, lt, rt)
+        }
+
+        val bindings = settings.bindings
+        var mappedButtons = 0
+        var mappedLt = 0f
+        var mappedRt = 0f
+        var claimedRawBits = 0
+
+        for ((action, binding) in bindings) {
+            if (action == GamepadAction.CURSOR_CLICK ||
+                action == GamepadAction.CURSOR_RIGHT_CLICK ||
+                action == GamepadAction.CURSOR_QUICK_MOVE
+            ) {
+                continue
+            }
+            val active = isBindingActive(binding)
+            val targetBit = gameplayActionToPadBit(action)
+            if (targetBit != 0) {
+                claimedRawBits = claimedRawBits or targetBit
+                if (active) {
+                    mappedButtons = mappedButtons or targetBit
+                }
+                if (action == GamepadAction.USE) {
+                    val analog = bindingAnalogValue(binding)
+                    if (analog > mappedLt) mappedLt = analog
+                    if (active) mappedLt = maxOf(mappedLt, 1f)
+                } else if (action == GamepadAction.ATTACK) {
+                    val analog = bindingAnalogValue(binding)
+                    if (analog > mappedRt) mappedRt = analog
+                    if (active) mappedRt = maxOf(mappedRt, 1f)
+                }
+            } else {
+                when (action) {
+                    GamepadAction.PLAYER_LIST -> syncDirectGameplayKey("tab", active)
+                    GamepadAction.DEBUG_F3 -> syncDirectGameplayKey("f3", active)
+                    GamepadAction.SCREENSHOT -> syncDirectGameplayKey("f2", active)
+                    else -> {}
+                }
+            }
+        }
+
+        // Preserve any unbound positional buttons (e.g. radial menu opener) if their target bit wasn't claimed.
+        val passthrough = rawButtons and claimedRawBits.inv()
+        mappedButtons = mappedButtons or passthrough
+
+        return Triple(mappedButtons, mappedLt.coerceIn(0f, 1f), mappedRt.coerceIn(0f, 1f))
+    }
+
+    private fun bindingAnalogValue(binding: GamepadBinding): Float = when (binding) {
+        is GamepadBinding.Axis -> when (binding.axis) {
+            MotionEvent.AXIS_LTRIGGER, MotionEvent.AXIS_BRAKE -> leftTriggerAxis.coerceIn(0f, 1f)
+            MotionEvent.AXIS_RTRIGGER, MotionEvent.AXIS_GAS -> rightTriggerAxis.coerceIn(0f, 1f)
+            else -> {
+                val v = latestAxes[binding.axis] ?: 0f
+                if (binding.positive) v.coerceIn(0f, 1f) else (-v).coerceIn(0f, 1f)
+            }
+        }
+        is GamepadBinding.Button -> if (isBindingActive(binding)) 1f else 0f
+    }
+
+    private fun gameplayActionToPadBit(action: GamepadAction): Int = when (action) {
+        GamepadAction.JUMP -> BIT_SOUTH
+        GamepadAction.INVENTORY -> BIT_NORTH
+        GamepadAction.HOTBAR_PREV -> BIT_LB
+        GamepadAction.HOTBAR_NEXT -> BIT_RB
+        GamepadAction.USE -> BIT_LT
+        GamepadAction.ATTACK -> BIT_RT
+        GamepadAction.SPRINT -> BIT_LS
+        GamepadAction.SNEAK -> BIT_RS
+        GamepadAction.PAUSE -> BIT_START
+        GamepadAction.DROP -> BIT_DPAD_DOWN
+        GamepadAction.SWAP_OFFHAND -> BIT_WEST
+        GamepadAction.PICK_BLOCK -> BIT_DPAD_LEFT
+        GamepadAction.CHAT -> BIT_DPAD_UP
+        GamepadAction.PERSPECTIVE -> BIT_SELECT
+        else -> 0
+    }
+
     private fun pushStateToNative(force: Boolean = false) {
-        val combinedButtons = digitalButtonsMask or hatDpadMask
+        val (combinedButtons, lt, rt) = resolveGameplayButtonsAndTriggers()
         val lx = if (leftStickX.isFinite()) leftStickX.coerceIn(-1f, 1f) else 0f
         val ly = if (leftStickY.isFinite()) (-leftStickY).coerceIn(-1f, 1f) else 0f
         val rx = if (rightStickX.isFinite()) rightStickX.coerceIn(-1f, 1f) else 0f
         val ry = if (rightStickY.isFinite()) (-rightStickY).coerceIn(-1f, 1f) else 0f
-        val rawLt = if (leftTriggerAxis.isFinite()) leftTriggerAxis.coerceIn(0f, 1f) else 0f
-        val rawRt = if (rightTriggerAxis.isFinite()) rightTriggerAxis.coerceIn(0f, 1f) else 0f
-        val lt = if ((combinedButtons and BIT_LT) != 0) maxOf(rawLt, 1f) else rawLt
-        val rt = if ((combinedButtons and BIT_RT) != 0) maxOf(rawRt, 1f) else rawRt
         val fam = familyCode()
         if (!force &&
             combinedButtons == lastPushedButtons &&
@@ -206,15 +366,19 @@ class GamepadInputProcessor(
         if (pressed && event.repeatCount > 0) return true
 
         ensureGamepadFromDevice(event.device)
-        val bit = mapKeyCodeToPadBit(event.keyCode)
-        if (bit == 0) return false
+        val keyCode = event.keyCode
+        val bit = mapKeyCodeToPadBit(keyCode)
+        val isCustomBound = settings.bindings.values.any { it is GamepadBinding.Button && it.keyCode == keyCode }
+        if (bit == 0 && !isCustomBound) return false
 
         connected = true
         if (pressed) {
-            digitalButtonsMask = digitalButtonsMask or bit
+            pressedKeyCodes.add(keyCode)
+            if (bit != 0) digitalButtonsMask = digitalButtonsMask or bit
             notifyActivityThrottled()
         } else {
-            digitalButtonsMask = digitalButtonsMask and bit.inv()
+            pressedKeyCodes.remove(keyCode)
+            if (bit != 0) digitalButtonsMask = digitalButtonsMask and bit.inv()
         }
         pushStateToNative(force = true)
         return true
@@ -228,7 +392,13 @@ class GamepadInputProcessor(
         ) {
             return false
         }
-        if (event.actionMasked != MotionEvent.ACTION_MOVE) return false
+        if (event.actionMasked == MotionEvent.ACTION_CANCEL) {
+            releaseAll()
+            return true
+        }
+        if (event.actionMasked != MotionEvent.ACTION_MOVE) {
+            return true
+        }
 
         ensureGamepadFromDevice(event.device)
         val cal = activeCalibration
@@ -242,14 +412,16 @@ class GamepadInputProcessor(
         leftStickX = lx
         leftStickY = ly
 
-        val rxAxis = cal.rStickXAxis
-        val ryAxis = cal.rStickYAxis
+        val rxAxis = if (cal.calibrated) cal.rStickXAxis else detectedRightStickXAxis
+        val ryAxis = if (cal.calibrated) cal.rStickYAxis else detectedRightStickYAxis
         var rxRaw = event.getAxisValue(rxAxis) - cal.rxCenter
         var ryRaw = event.getAxisValue(ryAxis) - cal.ryCenter
-        if (rxRaw == 0f && ryRaw == 0f && rxAxis == MotionEvent.AXIS_Z && ryAxis == MotionEvent.AXIS_RZ) {
+        if (abs(rxRaw) < 0.02f && abs(ryRaw) < 0.02f && rxAxis == MotionEvent.AXIS_Z && ryAxis == MotionEvent.AXIS_RZ) {
             val altRx = event.getAxisValue(MotionEvent.AXIS_RX)
             val altRy = event.getAxisValue(MotionEvent.AXIS_RY)
-            if (altRx != 0f || altRy != 0f) {
+            if (abs(altRx) > 0.05f || abs(altRy) > 0.05f) {
+                detectedRightStickXAxis = MotionEvent.AXIS_RX
+                detectedRightStickYAxis = MotionEvent.AXIS_RY
                 rxRaw = altRx
                 ryRaw = altRy
             }
@@ -258,11 +430,56 @@ class GamepadInputProcessor(
         rightStickX = rx
         rightStickY = ry
 
-        leftTriggerAxis = readTrigger(event, cal.lTriggerAxis, MotionEvent.AXIS_LTRIGGER, MotionEvent.AXIS_BRAKE, cal.lTriggerRest)
-        rightTriggerAxis = readTrigger(event, cal.rTriggerAxis, MotionEvent.AXIS_RTRIGGER, MotionEvent.AXIS_GAS, cal.rTriggerRest)
+        val (ltVal, ltNeg) = readTrigger(
+            event = event,
+            calibratedAxis = cal.lTriggerAxis,
+            primaryAxis = MotionEvent.AXIS_LTRIGGER,
+            fallbackAxis = MotionEvent.AXIS_BRAKE,
+            restValue = cal.lTriggerRest,
+            previouslyObservedNegative = observedNegativeLTrigger,
+        )
+        observedNegativeLTrigger = ltNeg
+        leftTriggerAxis = ltVal
+
+        val (rtVal, rtNeg) = readTrigger(
+            event = event,
+            calibratedAxis = cal.rTriggerAxis,
+            primaryAxis = MotionEvent.AXIS_RTRIGGER,
+            fallbackAxis = MotionEvent.AXIS_GAS,
+            restValue = cal.rTriggerRest,
+            previouslyObservedNegative = observedNegativeRTrigger,
+        )
+        observedNegativeRTrigger = rtNeg
+        rightTriggerAxis = rtVal
 
         val hatX = event.getAxisValue(MotionEvent.AXIS_HAT_X)
         val hatY = event.getAxisValue(MotionEvent.AXIS_HAT_Y)
+        latestAxes[MotionEvent.AXIS_X] = lx
+        latestAxes[MotionEvent.AXIS_Y] = ly
+        latestAxes[rxAxis] = rx
+        latestAxes[ryAxis] = ry
+        latestAxes[MotionEvent.AXIS_HAT_X] = hatX
+        latestAxes[MotionEvent.AXIS_HAT_Y] = hatY
+        latestAxes[MotionEvent.AXIS_LTRIGGER] = leftTriggerAxis
+        latestAxes[MotionEvent.AXIS_RTRIGGER] = rightTriggerAxis
+        for (binding in settings.bindings.values) {
+            if (binding is GamepadBinding.Axis &&
+                binding.axis != MotionEvent.AXIS_LTRIGGER &&
+                binding.axis != MotionEvent.AXIS_BRAKE &&
+                binding.axis != MotionEvent.AXIS_RTRIGGER &&
+                binding.axis != MotionEvent.AXIS_GAS &&
+                binding.axis != MotionEvent.AXIS_X &&
+                binding.axis != MotionEvent.AXIS_Y &&
+                binding.axis != rxAxis &&
+                binding.axis != ryAxis &&
+                binding.axis != MotionEvent.AXIS_HAT_X &&
+                binding.axis != MotionEvent.AXIS_HAT_Y
+            ) {
+                val av = event.getAxisValue(binding.axis)
+                latestAxes[binding.axis] = if (av.isFinite()) av else 0f
+            }
+        }
+
         var newHatMask = 0
         if (hatX < -0.5f) newHatMask = newHatMask or BIT_DPAD_LEFT
         if (hatX > 0.5f) newHatMask = newHatMask or BIT_DPAD_RIGHT
@@ -328,24 +545,39 @@ class GamepadInputProcessor(
         primaryAxis: Int,
         fallbackAxis: Int,
         restValue: Float,
-    ): Float {
+        previouslyObservedNegative: Boolean,
+    ): Pair<Float, Boolean> {
+        var usedAxis = calibratedAxis
         var v = event.getAxisValue(calibratedAxis)
         if (!v.isFinite()) v = 0f
         if (v == 0f && calibratedAxis != primaryAxis) {
             val p = event.getAxisValue(primaryAxis)
-            if (p.isFinite()) v = p
+            if (p.isFinite() && p != 0f) {
+                v = p
+                usedAxis = primaryAxis
+            }
         }
         if (v == 0f) {
             val fb = event.getAxisValue(fallbackAxis)
-            if (fb.isFinite() && fb > 0f) v = fb
+            if (fb.isFinite() && fb != 0f) {
+                v = fb
+                usedAxis = fallbackAxis
+            }
         }
-        val safeRest = if (restValue.isFinite()) restValue else 0f
+        val rangeMin = runCatching { event.device?.getMotionRange(usedAxis, event.source)?.min }.getOrNull() ?: 0f
+        val isSignedRange = previouslyObservedNegative || v < -0.05f || rangeMin < -0.5f
+        val safeRest = when {
+            restValue.isFinite() && restValue < -0.5f -> restValue
+            isSignedRange -> -1f
+            else -> 0f
+        }
         val out = if (safeRest < -0.5f) {
             (v - safeRest) / (1f - safeRest).coerceAtLeast(0.1f)
         } else {
             v
         }
-        return if (out.isFinite()) out.coerceIn(0f, 1f) else 0f
+        val clamped = if (out.isFinite()) out.coerceIn(0f, 1f) else 0f
+        return clamped to isSignedRange
     }
 
     private fun applyRadialDeadzone(x: Float, y: Float, deadzone: Float): Pair<Float, Float> {

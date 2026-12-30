@@ -337,7 +337,8 @@ pub fn set_android_gamepad_state(
 ) {
     let prev_connected = ANDROID_GAMEPAD_CONNECTED.swap(connected, std::sync::atomic::Ordering::Relaxed);
     let prev_buttons = ANDROID_GAMEPAD_LAST_BUTTONS.swap(if connected { buttons } else { 0 }, std::sync::atomic::Ordering::Relaxed);
-    let discrete_change = prev_connected != connected || prev_buttons != buttons;
+    let sticks_centered = lx == 0.0 && ly == 0.0 && rx == 0.0 && ry == 0.0 && lt == 0.0 && rt == 0.0;
+    let discrete_change = prev_connected != connected || prev_buttons != buttons || sticks_centered;
     // Never stall the Android UI thread on high-frequency analog stick MotionEvents if the
     // game loop currently holds the lock; only block on discrete button/connection transitions.
     let guard = if discrete_change {
@@ -398,9 +399,9 @@ pub fn set_android_gamepad_settings(
         };
         feed.invert_y = invert_y;
         feed.deadzone = if deadzone.is_finite() {
-            deadzone.clamp(0.05, 0.45)
+            deadzone.clamp(0.0, 0.45)
         } else {
-            0.15
+            0.0
         };
         feed.cursor_speed = if cursor_speed.is_finite() {
             cursor_speed.clamp(0.3, 3.0)

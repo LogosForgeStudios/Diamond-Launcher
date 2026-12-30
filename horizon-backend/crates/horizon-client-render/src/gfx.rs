@@ -5888,7 +5888,7 @@ impl Renderer {
             _ => wgpu::PresentMode::Fifo,
         };
         let target_latency = if cfg!(target_os = "android") {
-            2
+            1
         } else {
             self.config.desired_maximum_frame_latency
         };
@@ -7565,7 +7565,7 @@ impl Renderer {
         if !cfg!(target_os = "android") || self.surface.is_none() {
             return;
         }
-        let target_latency = 2;
+        let target_latency = 1;
         if self.config.desired_maximum_frame_latency != target_latency {
             self.config.desired_maximum_frame_latency = target_latency;
             self.configure_surface();

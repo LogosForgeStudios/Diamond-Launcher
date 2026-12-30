@@ -1313,13 +1313,18 @@ class TouchControlsOverlay(
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (!HorizonNativeBridge.isGameLoaded() && !HorizonNativeBridge.isBootDrawn()) {
-            return false
+            // Consume touches during early boot/pipeline compilation so events never leak.
+            return true
         }
         if (isHardwareMouseMotionEvent(event) && onHardwareMouseEvent?.invoke(event) == true) {
             return true
         }
 
         val action = event.actionMasked
+        if (action == MotionEvent.ACTION_DOWN) {
+            // Request unbuffered touch delivery to eliminate Android VSync input batching delay.
+            runCatching { requestUnbufferedDispatch(event) }
+        }
         val captured = if (action == MotionEvent.ACTION_MOVE) {
             lastCapturedState
         } else {
@@ -1403,7 +1408,7 @@ class TouchControlsOverlay(
                             tapGesturePointerId = pointerId
                             tapGestureHoldActive = false
                             removeCallbacks(tapGestureLongPressRunnable)
-                            postDelayed(tapGestureLongPressRunnable, 240L)
+                            postDelayed(tapGestureLongPressRunnable, 180L)
                         }
                     } else if (virtualMouseEnabled) {
                     } else if (pointerId == activeCameraPointerId) {
@@ -1498,7 +1503,7 @@ class TouchControlsOverlay(
                                 activeCameraPointerId = pid
                             }
                             if (pid == activeCameraPointerId) {
-                                val passSlopPx = dpToPx(4f)
+                                val passSlopPx = dpToPx(2f)
                                 val startX = pointerDownX[pid] ?: x
                                 val startY = pointerDownY[pid] ?: y
                                 if (pointerPassThroughDragActive.contains(pid) ||

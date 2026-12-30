@@ -11960,7 +11960,10 @@ impl Game<'_> {
                     horizon_hooks::engine::published(self.is_published());
                     self.report_activity();
                     #[cfg(target_os = "android")]
-                    self.poll_android_inputs(event_loop);
+                    {
+                        self.poll_android_inputs(event_loop);
+                        self.poll_pads(event_loop);
+                    }
                     let steps = self.clock.advance(elapsed);
                     for _ in 0..steps {
                         let started = Instant::now();
@@ -12002,6 +12005,8 @@ impl Game<'_> {
                     }
                     self.extras_frame(elapsed);
                     self.extras_retry()?;
+                    #[cfg(target_os = "android")]
+                    self.poll_android_inputs(event_loop);
                     self.apply_mouse_look();
                     self.input_look(elapsed.as_secs_f32());
                     self.advance_flight();

@@ -64,7 +64,7 @@ pub(super) fn set_up_surface(
         config.usage |= wgpu::TextureUsages::COPY_SRC;
     }
     if cfg!(target_os = "android") {
-        config.desired_maximum_frame_latency = 2;
+        config.desired_maximum_frame_latency = 1;
     }
     // Arm Mali Vulkan drivers on Android (Midgard, Bifrost, and Valhall such as
     // Mali-G52/G57) can stall vkAcquireNextImageKHR / BLASTBufferQueue under
