@@ -339,6 +339,15 @@ class HorizonEngine(context: Context) {
     private val cachedAccountsRef: AtomicReference<Pair<List<HorizonAccount>, String?>?>
         get() = sharedAccountsRef
     private val secretTokenStore = SecretTokenStore(context)
+    private val cachedAccountsStampRef = AtomicReference<String?>(null)
+
+    private fun computeAccountsStamp(): String {
+        val accountsFile = File(rootDir, "accounts.json")
+        val exists = accountsFile.isFile
+        val mtime = if (exists) accountsFile.lastModified() else 0L
+        val len = if (exists) accountsFile.length() else 0L
+        return "$exists:$mtime:$len|${secretTokenStore.vaultStamp()}"
+    }
     private val packsCache: ConcurrentHashMap<PackKind, List<ManagedPackItem>>
         get() = sharedPacksCache
     private val settingsSaveExecutor
@@ -983,12 +992,14 @@ class HorizonEngine(context: Context) {
     }
 
     fun loadAccounts(): Pair<List<HorizonAccount>, String?> {
+        val stamp = computeAccountsStamp()
         val cached = cachedAccountsRef.get()
-        if (cached != null) return cached
+        if (cached != null && cachedAccountsStampRef.get() == stamp) return cached
         val accountsFile = File(rootDir, "accounts.json")
         if (!accountsFile.isFile) {
             val empty = emptyList<HorizonAccount>() to null
             cachedAccountsRef.set(empty)
+            cachedAccountsStampRef.set(stamp)
             return empty
         }
         val result = try {
@@ -1043,6 +1054,7 @@ class HorizonEngine(context: Context) {
             emptyList<HorizonAccount>() to null
         }
         cachedAccountsRef.set(result)
+        cachedAccountsStampRef.set(computeAccountsStamp())
         return result
     }
 
@@ -1112,9 +1124,13 @@ class HorizonEngine(context: Context) {
         return remaining to nextSelected
     }
 
-    private fun saveAccounts(accounts: List<HorizonAccount>, selectedUuid: String?) {
+    private fun saveAccounts(
+        accounts: List<HorizonAccount>,
+        selectedUuid: String?,
+        sync: Boolean = false,
+    ) {
         cachedAccountsRef.set(accounts to selectedUuid)
-        settingsSaveExecutor.execute {
+        val persistAction = {
             runCatching {
                 accounts.forEach { acc ->
                     secretTokenStore.put(acc.uuid, acc.accessToken, acc.refreshToken)
@@ -1147,8 +1163,17 @@ class HorizonEngine(context: Context) {
                 }
                 val tmp = File(rootDir, "accounts.json.tmp")
                 tmp.writeText(root.toString(2), StandardCharsets.UTF_8)
-                tmp.renameTo(accountsFile)
+                if (!tmp.renameTo(accountsFile)) {
+                    accountsFile.writeText(root.toString(2), StandardCharsets.UTF_8)
+                    tmp.delete()
+                }
+                cachedAccountsStampRef.set(computeAccountsStamp())
             }
+        }
+        if (sync) {
+            persistAction()
+        } else {
+            settingsSaveExecutor.execute { persistAction() }
         }
     }
 
@@ -1177,7 +1202,8 @@ class HorizonEngine(context: Context) {
         )
         val (existing, _) = loadAccounts()
         val updated = existing.filterNot { it.uuid == account.uuid } + account
-        saveAccounts(updated, account.uuid)
+        saveAccounts(updated, account.uuid, sync = true)
+        writeSessionFile(account)
         writeLauncherProfilesJson(updated, account.uuid)
         writeHorizonPlayerName(account.name)
         return account
@@ -1294,7 +1320,11 @@ class HorizonEngine(context: Context) {
                     .refreshMicrosoftToken(account.refreshToken)
                     .getOrNull() ?: return@runBlocking account
                 val profile = com.logosforgestudios.diamond.auth.MicrosoftAuthClient
-                    .completeMinecraftLogin(refreshedTokens.first, refreshedTokens.second)
+                    .completeMinecraftLogin(
+                        refreshedTokens.accessToken,
+                        refreshedTokens.refreshToken,
+                        useAzureRpsPrefix = refreshedTokens.usedAzureAppId,
+                    )
                     .getOrNull() ?: return@runBlocking account
                 saveMicrosoftAccount(profile)
             }
@@ -4184,7 +4214,16 @@ class HorizonEngine(context: Context) {
         }
         writeHorizonConfigFiles(effectiveSettings)
         persistSelectedVersionProfile(selectedVersion)
-        val activeAccount = refreshMsaAccountIfNeeded(account)
+        val hydratedAccount = if (account.userType == "msa" && account.accessToken.length <= 10) {
+            val stored = secretTokenStore.get(account.uuid)
+            account.copy(
+                accessToken = if (stored.accessToken.length > 10) stored.accessToken else account.accessToken,
+                refreshToken = stored.refreshToken.ifBlank { account.refreshToken },
+            )
+        } else {
+            account
+        }
+        val activeAccount = refreshMsaAccountIfNeeded(hydratedAccount)
         ensureOfflineSkinFallback(activeAccount, activeInstanceDir)
         val sessionFile = writeSessionFile(activeAccount)
 

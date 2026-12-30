@@ -9,6 +9,7 @@ import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.security.MessageDigest
 
 object DiamondHubClient {
     const val SITE_URL = "https:" + "/" + "/diamondhub-7lg.pages.dev"
@@ -152,11 +153,15 @@ object DiamondHubClient {
                     }
                     val dlPath = v.optString("download_url").trim()
                     val fullUrl = if (dlPath.startsWith("http")) dlPath else "$SITE_URL$dlPath"
+                    val sha256 = v.optString("sha256", "").trim()
+                        .ifBlank { v.optString("file_sha256", "").trim() }
+                        .takeIf { it.length == 64 }
                     val file = ModrinthVersionFile(
                         url = fullUrl,
                         filename = v.optString("file_name", "${slug}.dmod"),
                         sizeBytes = v.optLong("file_size", 0L),
                         primary = true,
+                        sha256 = sha256,
                     )
                     add(
                         ModrinthVersionEntry(
@@ -186,33 +191,82 @@ object DiamondHubClient {
 
     suspend fun downloadVersionFile(file: ModrinthVersionFile, targetDir: File): Result<File> = withContext(Dispatchers.IO) {
         runCatching {
+            val rawUrl = file.url.trim()
+            if (!rawUrl.startsWith("https://", ignoreCase = true)) {
+                error("Blocked non-HTTPS download URL from DiamondHUB")
+            }
             if (!targetDir.exists()) targetDir.mkdirs()
             val safeName = file.filename.replace(Regex("[^a-zA-Z0-9._-]"), "_").ifBlank { "mod.dmod" }
             val outFile = File(targetDir, safeName)
             val tmpFile = File(targetDir, "$safeName.part")
-            val conn = (URL(file.url).openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                instanceFollowRedirects = true
-                connectTimeout = 15_000
-                readTimeout = 30_000
-                setRequestProperty("User-Agent", USER_AGENT)
-            }
+            val digest = MessageDigest.getInstance("SHA-256")
+            var currentUrl = rawUrl
+            var hops = 0
             try {
-                if (conn.responseCode !in 200..299) error("Download failed (HTTP ${conn.responseCode})")
-                conn.inputStream.use { input ->
-                    FileOutputStream(tmpFile).use { output ->
-                        input.copyTo(output)
+                while (true) {
+                    val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                        requestMethod = "GET"
+                        instanceFollowRedirects = false
+                        connectTimeout = 15_000
+                        readTimeout = 30_000
+                        setRequestProperty("User-Agent", USER_AGENT)
+                    }
+                    try {
+                        val code = conn.responseCode
+                        if (code in 301..308) {
+                            val location = conn.getHeaderField("Location")?.trim().orEmpty()
+                            if (location.isBlank() || hops >= 5) {
+                                error("Download redirect failed (HTTP $code)")
+                            }
+                            val resolved = URL(URL(currentUrl), location).toString()
+                            if (!resolved.startsWith("https://", ignoreCase = true)) {
+                                error("Blocked redirect to non-HTTPS URL")
+                            }
+                            currentUrl = resolved
+                            hops++
+                            continue
+                        }
+                        if (code !in 200..299) error("Download failed (HTTP $code)")
+                        conn.inputStream.use { input ->
+                            FileOutputStream(tmpFile).use { output ->
+                                val buf = ByteArray(16 * 1024)
+                                while (true) {
+                                    val n = input.read(buf)
+                                    if (n <= 0) break
+                                    digest.update(buf, 0, n)
+                                    output.write(buf, 0, n)
+                                }
+                            }
+                        }
+                        break
+                    } finally {
+                        conn.disconnect()
                     }
                 }
-            } finally {
-                conn.disconnect()
+                val expectedSha = file.sha256?.trim()?.lowercase().orEmpty()
+                if (expectedSha.isNotEmpty()) {
+                    val actualSha = digest.digest().joinToString("") { "%02x".format(it) }
+                    if (actualSha != expectedSha) {
+                        error("SHA-256 verification failed for $safeName")
+                    }
+                }
+                if (safeName.endsWith(".dmod", ignoreCase = true)) {
+                    val report = DmodValidator.validateArchive(tmpFile)
+                    if (report.status == DmodValidationStatus.ERROR) {
+                        val reason = report.errors.firstOrNull().orEmpty().ifBlank { "Invalid .dmod archive" }
+                        error("Mod verification failed: $reason")
+                    }
+                }
+                if (outFile.exists()) outFile.delete()
+                if (!tmpFile.renameTo(outFile)) {
+                    tmpFile.copyTo(outFile, overwrite = true)
+                    tmpFile.delete()
+                }
+                outFile
+            } catch (t: Throwable) {
+                runCatching { tmpFile.delete() }
+                throw t
             }
-            if (outFile.exists()) outFile.delete()
-            if (!tmpFile.renameTo(outFile)) {
-                tmpFile.copyTo(outFile, overwrite = true)
-                tmpFile.delete()
-            }
-            outFile
         }
     }
 

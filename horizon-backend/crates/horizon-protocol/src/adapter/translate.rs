@@ -917,12 +917,12 @@ fn position_sync_26_4(payload: &[u8]) -> Result<Vec<u8>> {
     let id = r.varint()?;
     let path = match r.varint()? {
         1 => {
+            let _start_immediately = r.bool()?;
             let n = r.count(r.remaining() / 25)?;
             let mut steps = Vec::with_capacity(n);
             for _ in 0..n {
                 steps.push((crate::buf::Vec3d::read(&mut r)?, r.varint()?));
             }
-            let _start_immediately = r.bool()?;
             play::PositionPath::Stepped(steps)
         }
         _ => play::PositionPath::Linear(crate::buf::Vec3d::read(&mut r)?),

@@ -50,6 +50,7 @@ data class ModrinthVersionFile(
     val filename: String,
     val sizeBytes: Long,
     val primary: Boolean,
+    val sha256: String? = null,
 )
 
 @Immutable

@@ -27,6 +27,12 @@ sealed class DevicePollResult {
     data class Error(val message: String) : DevicePollResult()
 }
 
+data class RefreshedMsToken(
+    val accessToken: String,
+    val refreshToken: String,
+    val usedAzureAppId: Boolean,
+)
+
 data class MinecraftCapeInfo(
     val id: String,
     val state: String,
@@ -122,21 +128,42 @@ object MicrosoftAuthClient {
         }.getOrElse { DevicePollResult.Error(it.message ?: "Network error while polling Microsoft") }
     }
 
-    suspend fun refreshMicrosoftToken(refreshToken: String): Result<Pair<String, String>> = withContext(Dispatchers.IO) {
+    suspend fun refreshMicrosoftToken(refreshToken: String): Result<RefreshedMsToken> = withContext(Dispatchers.IO) {
         runCatching {
             val useAzure = isUsingApprovedAzureAppId()
-            val url = if (useAzure) AZURE_TOKEN_URL else LIVE_TOKEN_URL
-            val scope = if (useAzure) AZURE_SCOPE else LIVE_SCOPE
-            val form = "grant_type=refresh_token" +
+            val primaryUrl = if (useAzure) AZURE_TOKEN_URL else LIVE_TOKEN_URL
+            val primaryScope = if (useAzure) AZURE_SCOPE else LIVE_SCOPE
+            val primaryForm = "grant_type=refresh_token" +
                 "&client_id=${enc(activeClientId())}" +
                 "&refresh_token=${enc(refreshToken)}" +
-                "&scope=${enc(scope)}"
-            val (code, body) = postForm(url, form)
-            if (code !in 200..299) {
-                throw IllegalStateException("Token refresh failed ($code)")
+                "&scope=${enc(primaryScope)}"
+            val (code, body) = postForm(primaryUrl, primaryForm)
+            if (code in 200..299) {
+                val json = JSONObject(body)
+                return@runCatching RefreshedMsToken(
+                    accessToken = json.getString("access_token"),
+                    refreshToken = json.optString("refresh_token", refreshToken),
+                    usedAzureAppId = useAzure,
+                )
             }
-            val json = JSONObject(body)
-            json.getString("access_token") to json.optString("refresh_token", refreshToken)
+            // Fallback for legacy refresh tokens issued under FALLBACK_LIVE_CLIENT_ID
+            // before the approved Azure Entra AppID was configured.
+            if (useAzure) {
+                val legacyForm = "grant_type=refresh_token" +
+                    "&client_id=${enc(FALLBACK_LIVE_CLIENT_ID)}" +
+                    "&refresh_token=${enc(refreshToken)}" +
+                    "&scope=${enc(LIVE_SCOPE)}"
+                val (legacyCode, legacyBody) = postForm(LIVE_TOKEN_URL, legacyForm)
+                if (legacyCode in 200..299) {
+                    val json = JSONObject(legacyBody)
+                    return@runCatching RefreshedMsToken(
+                        accessToken = json.getString("access_token"),
+                        refreshToken = json.optString("refresh_token", refreshToken),
+                        usedAzureAppId = false,
+                    )
+                }
+            }
+            throw IllegalStateException("Token refresh failed ($code)")
         }
     }
 
@@ -167,9 +194,10 @@ object MicrosoftAuthClient {
     suspend fun completeMinecraftLogin(
         msAccessToken: String,
         msRefreshToken: String,
+        useAzureRpsPrefix: Boolean = isUsingApprovedAzureAppId(),
     ): Result<MinecraftProfileResult> = withContext(Dispatchers.IO) {
         runCatching {
-            val rpsPrefix = if (isUsingApprovedAzureAppId()) "d=" else "t="
+            val rpsPrefix = if (useAzureRpsPrefix) "d=" else "t="
             val xblPayload = JSONObject().apply {
                 put(
                     "Properties",

@@ -16,9 +16,9 @@ android {
     defaultConfig {
         applicationId = "com.logosforgestudios.diamond"
         minSdk = 26
-        targetSdk = 35
-        versionCode = 102
-        versionName = "1.0.0.100"
+        targetSdk = 36
+        versionCode = 103
+        versionName = "1.0.0.200"
         buildConfigField("String", "MICROSOFT_CLIENT_ID", "\"${microsoftClientId.replace("\"", "")}\"")
 
         vectorDrawables { useSupportLibrary = true }

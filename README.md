@@ -90,7 +90,7 @@ cd ..
 - **Horizon Engine** — Native Rust + Vulkan Minecraft runtime
 - **Open-Source Community** — Built with MIT / Apache-2.0 open-source Rust crates, Wasmi, Jetpack Compose, Material 3, and community `.dmod` authors.
 
-## Compliance, Security & Transparency Roadmap (Target: `v1.0.0.200`)
+## Compliance, Security & Transparency Roadmap (`v1.0.0.200`+)
 
 We are actively resolving every legal, licensing, and security audit item in the open. Below is our live progress tracker:
 
@@ -106,12 +106,15 @@ We are actively resolving every legal, licensing, and security audit item in the
 - [x] **In-App Mojang Disclaimer & Brand Asset Cleanup**: Removed Mojang's `img_grass_block.png` texture, updated the hero card to Diamond Launcher branding, and added the mandatory Mojang non-affiliation disclaimer and accurate proprietary + open-source license notice to `Settings → About`.
 - [x] **Proprietary Crate License Overrides**: Overrode `license-file` on `diamond-dmod-core` and `horizon-android-jni` to reference the root proprietary `LICENSE` rather than inheriting upstream MIT.
 
-### Actively In Progress (Scheduled for `v1.0.0.200`)
-- [ ] **On-Device Resource Generation from User's Licensed Minecraft JAR**: Replacing pre-packaged `horizon-resources.zip` with fast parallel on-device generation from the user's official Minecraft JARs — actively being implemented.
-- [ ] **Official LogosForge Studios Microsoft Entra AppID**: Replacing the temporary placeholder OAuth Client ID (`MicrosoftAuthClient.kt`) with our own LogosForge Studios Microsoft Entra AppID once Mojang approves the `aka.ms/mce-reviewappid` submission.
-- [ ] **DiamondHUB UGC Legal & Mod Verification**: Filing U.S. Copyright Office DMCA § 512(c)(2) Designated Agent, publishing DiamondHUB Terms of Service / DMCA / TAKE IT DOWN 48-hr & EU DSA Art. 16 reporting, COPPA 13+ age gate, and enforcing HTTPS-only + SHA-256 + `DmodValidator` checks on all hub downloads.
-- [ ] **Remaining Font & Third-Party Notice Sync**: Renaming `google_sans_*.ttf` to `plus_jakarta_sans_*.ttf` with bundled SIL OFL-1.1 texts, adding an in-app `THIRD_PARTY_NOTICES.txt` reader dialog, and updating `.dmod` sample license notices.
-- [ ] **16 KB Native Page Alignment & `targetSdk = 36`**: Rebuilding `arm64-v8a/libmc264_android.so` with NDK r28c for 16 KB alignment and bumping `targetSdk` to 36.
+### Completed (`v1.0.0.200`)
+- [x] **Official LogosForge Studios Microsoft Entra AppID**: Wired `BuildConfig.MICROSOFT_CLIENT_ID` via encrypted GitHub Actions Secrets (`MICROSOFT_CLIENT_ID`) in `MicrosoftAuthClient.kt`, with automatic legacy Live-to-Azure refresh token fallback and process-wide synchronized `SecretTokenStore` caching.
+- [x] **DiamondHUB Download Verification**: Enforced HTTPS-only download and redirect validation, streaming SHA-256 verification (when provided), and mandatory `DmodValidator.validateArchive()` checks before installing `.dmod` files in `DiamondHubClient.kt`.
+- [x] **Font & Third-Party Notice Sync**: Renamed `google_sans_*.ttf` font resources to `plus_jakarta_sans_*.ttf` in `res/font` and `Type.kt`, and added an interactive in-app `THIRD_PARTY_NOTICES.txt` reader dialog in `Settings -> About`.
+- [x] **16 KB Native Page Alignment & `targetSdk = 36`**: Bumped `targetSdk` to 36 (`versionCode = 103`, `versionName = "1.0.0.200"`), enabled `-Wl,-z,max-page-size=16384` for both `libhorizon_android_jni.so` and `libmc264_android.so`, and rebuilt `mc264-android` with NDK r28c in CI.
+
+### Next Milestone (`v1.0.0.300`)
+- [ ] **On-Device Resource Generation Without Desktop JDK**: Replacing pre-packaged `horizon-resources.zip` exporter tables with pure on-device generation from the user's licensed Minecraft JAR (without requiring a desktop JDK 25 runtime).
+- [ ] **External Legal & DiamondHUB Governance Filings**: U.S. Copyright Office DMCA § 512(c)(2) Designated Agent filing and DiamondHUB web Terms of Service / DMCA / EU DSA Art. 16 / COPPA 13+ policy pages.
 
 
 ## Community & Support

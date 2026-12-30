@@ -30,55 +30,69 @@ internal class SecretTokenStore(context: Context) {
     private val appContext = context.applicationContext
     private val vaultFile = File(appContext.filesDir, VAULT_FILE_NAME)
 
-    @Volatile
-    private var cache: MutableMap<String, AccountTokens>? = null
+    fun vaultStamp(): String = computeVaultStamp()
 
-    @Synchronized
     fun get(uuid: String): AccountTokens {
         val key = normalizeUuid(uuid)
         if (key.isBlank()) return AccountTokens()
-        return loadMapLocked()[key] ?: AccountTokens()
+        synchronized(vaultLock) {
+            return loadMapLocked()[key] ?: AccountTokens()
+        }
     }
 
-    @Synchronized
     fun put(uuid: String, accessToken: String, refreshToken: String) {
         val key = normalizeUuid(uuid)
         if (key.isBlank()) return
-        val map = loadMapLocked()
-        val hasSecret = (accessToken.isNotBlank() && accessToken != "0") || refreshToken.isNotBlank()
-        if (hasSecret) {
-            map[key] = AccountTokens(accessToken = accessToken, refreshToken = refreshToken)
-        } else {
-            map.remove(key)
+        synchronized(vaultLock) {
+            val map = loadMapLocked()
+            val hasSecret = (accessToken.isNotBlank() && accessToken != "0") || refreshToken.isNotBlank()
+            if (hasSecret) {
+                map[key] = AccountTokens(accessToken = accessToken, refreshToken = refreshToken)
+            } else {
+                map.remove(key)
+            }
+            persistMapLocked(map)
         }
-        persistMapLocked(map)
     }
 
-    @Synchronized
     fun remove(uuid: String) {
         val key = normalizeUuid(uuid)
         if (key.isBlank()) return
-        val map = loadMapLocked()
-        if (map.remove(key) != null) {
-            persistMapLocked(map)
+        synchronized(vaultLock) {
+            val map = loadMapLocked()
+            if (map.remove(key) != null) {
+                persistMapLocked(map)
+            }
         }
     }
 
-    @Synchronized
     fun pruneExcept(validUuids: Set<String>) {
         val normalized = validUuids.map(::normalizeUuid).toSet()
-        val map = loadMapLocked()
-        val before = map.size
-        map.keys.retainAll(normalized)
-        if (map.size != before) {
-            persistMapLocked(map)
+        synchronized(vaultLock) {
+            val map = loadMapLocked()
+            val before = map.size
+            map.keys.retainAll(normalized)
+            if (map.size != before) {
+                persistMapLocked(map)
+            }
         }
     }
 
     private fun normalizeUuid(uuid: String): String = uuid.replace("-", "").trim().lowercase()
 
+    private fun computeVaultStamp(): String {
+        val exists = vaultFile.isFile
+        val mtime = if (exists) vaultFile.lastModified() else 0L
+        val len = if (exists) vaultFile.length() else 0L
+        return "$exists:$mtime:$len"
+    }
+
     private fun loadMapLocked(): MutableMap<String, AccountTokens> {
-        cache?.let { return it }
+        val currentStamp = computeVaultStamp()
+        val cached = sharedCache
+        if (cached != null && sharedVaultStamp == currentStamp) {
+            return cached
+        }
         val result = mutableMapOf<String, AccountTokens>()
         if (vaultFile.isFile) {
             runCatching {
@@ -100,11 +114,12 @@ internal class SecretTokenStore(context: Context) {
                 }
             }
         }
-        cache = result
+        sharedCache = result
+        sharedVaultStamp = currentStamp
         return result
     }
 
-    private fun persistMapLocked(map: Map<String, AccountTokens>) {
+    private fun persistMapLocked(map: MutableMap<String, AccountTokens>) {
         runCatching {
             val root = JSONObject()
             for ((uuid, tokens) in map) {
@@ -135,6 +150,8 @@ internal class SecretTokenStore(context: Context) {
                 vaultFile.writeText(envelope.toString(), StandardCharsets.UTF_8)
                 tmp.delete()
             }
+            sharedCache = map
+            sharedVaultStamp = computeVaultStamp()
         }
     }
 
@@ -161,5 +178,13 @@ internal class SecretTokenStore(context: Context) {
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
         private const val GCM_TAG_BITS = 128
         private const val VAULT_FILE_NAME = "diamond_secure_tokens.enc"
+
+        private val vaultLock = Any()
+
+        @Volatile
+        private var sharedCache: MutableMap<String, AccountTokens>? = null
+
+        @Volatile
+        private var sharedVaultStamp: String? = null
     }
 }

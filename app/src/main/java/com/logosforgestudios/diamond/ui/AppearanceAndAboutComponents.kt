@@ -20,8 +20,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Check
@@ -746,8 +748,74 @@ fun DiamondAboutSection(
                 )
                 AboutCreditRow(
                     title = "Proprietary Launcher + Open-Source Components",
-                    subtitle = "Diamond Launcher UI & DiamondAPI are proprietary (LogosForge Studios). Includes MIT/Apache-2.0/MPL-2.0 open-source components (Horizon Engine, Wasmi, Material 3). See THIRD_PARTY_NOTICES.txt.",
+                    subtitle = "Diamond Launcher UI & DiamondAPI are proprietary (LogosForge Studios). Includes MIT/Apache-2.0/MPL-2.0 open-source components (Horizon Engine, Wasmi, Material 3).",
                 )
+                var showNoticesDialog by remember { mutableStateOf(false) }
+                var noticesText by remember { mutableStateOf<String?>(null) }
+                LaunchedEffect(showNoticesDialog) {
+                    if (showNoticesDialog && noticesText == null) {
+                        noticesText = withContext(Dispatchers.IO) {
+                            runCatching {
+                                context.assets.open("THIRD_PARTY_NOTICES.txt").bufferedReader().use { it.readText() }
+                            }.getOrElse { "Unable to load THIRD_PARTY_NOTICES.txt." }
+                        }
+                    }
+                }
+                OutlinedButton(
+                    onClick = { showNoticesDialog = true },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, GothicBorder),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Code,
+                        contentDescription = null,
+                        tint = GothicSilver,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "View Third-Party Licenses & Notices",
+                        fontFamily = DiamondSansFontFamily,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = GothicSilver,
+                    )
+                }
+                if (showNoticesDialog) {
+                    AlertDialog(
+                        onDismissRequest = { showNoticesDialog = false },
+                        containerColor = GothicObsidian,
+                        title = {
+                            Text(
+                                text = "Third-Party Notices",
+                                fontFamily = DiamondSansFontFamily,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = GothicSilver,
+                            )
+                        },
+                        text = {
+                            val scrollState = rememberScrollState()
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(320.dp)
+                                    .verticalScroll(scrollState),
+                            ) {
+                                Text(
+                                    text = noticesText ?: "Loading notices...",
+                                    fontFamily = DiamondSansFontFamily,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = GothicMutedSilver,
+                                )
+                            }
+                        },
+                        confirmButton = {
+                            TextButton(onClick = { showNoticesDialog = false }) {
+                                Text("Close", color = GothicSilver)
+                            }
+                        },
+                    )
+                }
                 AboutCreditRow(
                     title = "Legal Disclaimer",
                     subtitle = "NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.",

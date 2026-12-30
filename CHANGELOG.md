@@ -1,5 +1,40 @@
 # Changelog
 
+## v1.0.0.200 — Zero-Latency Input, Controller Fix, Microsoft Session Fix & Android 16 (16 KB)
+
+> **NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.**
+
+### Critical Fixes (Auth, Input & Controllers)
+- **Fixed Microsoft "Failed to log in: Invalid session" After Sign-In:**
+  - Shared `SecretTokenStore` cache process-wide with file-stamp invalidation (`lastModified` + `length`) so `LauncherScreen` immediately sees tokens saved by `ProfileManagerActivity` without requiring a launcher restart.
+  - Synchronized `HorizonEngine.saveMicrosoftAccount()` writes (`secretTokenStore.put`, `accounts.json`, and `writeSessionFile`) before returning, added file-stamp invalidation to `loadAccounts()`, and added a pre-launch token hydration safety net.
+  - Added automatic legacy Live-to-Azure refresh token fallback in `MicrosoftAuthClient` so accounts signed in before the Entra AppID rollout refresh cleanly with the matching RPS prefix (`d=` vs `t=`).
+- **Eliminated Persistent `MotionEvent` ANR & Controller Crash:**
+  - Fixed `NativeActivity` input queue starvation (`window.takeInputQueue(null)` in `HorizonGameActivity.onCreate`) and consumed early boot touches in `TouchControlsOverlay`.
+  - Fixed `SIGSEGV` crash on Bluetooth/USB gamepad connect/disconnect and closed all controller gaps: removed double deadzone, wired custom `GamepadSettings.bindings`, auto-detected `-1..1` triggers and `RX/RY` right sticks, polled gamepads during `RedrawRequested`, and handled `ACTION_CANCEL` + `onWindowFocusChanged(false)`.
+- **MC 26.4 Entity Position Sync Protocol Fix:** Fixed `position_sync_26_4` stepped-path decoding order (`start_immediately` before step count) so 26.4 entity movement coordinates decode cleanly.
+- **Zero-Delay In-Game Touch Controls:**
+  - Enabled `requestUnbufferedDispatch` for touch events, set `desired_maximum_frame_latency = 1`, removed the `inputDispatchExecutor` thread hop, and added pre-look `poll_android_inputs` inside the frame loop.
+
+### Security, Compliance & Android 16 Readiness (`targetSdk = 36`)
+- **Official LogosForge Studios Microsoft Entra AppID:** Wired `MICROSOFT_CLIENT_ID` into release builds via encrypted GitHub Actions Secrets.
+- **DiamondHUB Download Verification:** Enforced HTTPS-only URLs and redirects, streaming SHA-256 verification (when provided), and mandatory `DmodValidator.validateArchive()` validation before installing downloaded `.dmod` files.
+- **Font & Third-Party Notice Sync:** Renamed `google_sans_*.ttf` resources to `plus_jakarta_sans_*.ttf` (`Type.kt`) and added an interactive in-app **View Third-Party Licenses & Notices** reader dialog in `Settings -> About`.
+- **16 KB Native Page Alignment & `targetSdk = 36`:** Bumped `targetSdk` to 36 (`versionCode = 103`, `versionName = "1.0.0.200"`) and built both `libhorizon_android_jni.so` and `libmc264_android.so` with NDK r28c and `-Wl,-z,max-page-size=16384`.
+
+### Special Thanks — DL Testers (Discord)
+Huge thank you to our Discord **DL Testers** who tested builds, sent crash logs, and caught critical bugs before `v1.0.0.200`:
+- **! PRICKX | *Has Unlocked Games***
+- **NAHIM G**
+- **Atlast**
+- **ISG®TRX IRAQ**
+- **PHANTOM [BUSY]**
+- **R3han**
+- **Sion**
+- **Tempy**
+
+---
+
 ## v1.0.0.100 — Stability, Instances, Performance & DiamondAPI 1.0.1.00
 
 > **NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.**
