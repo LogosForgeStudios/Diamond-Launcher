@@ -904,11 +904,7 @@ impl AsyncOcclusionCuller {
             stats.previous_world_revision = Some(self.stamp.world_revision);
             stats.previous_chunks_revision = Some(self.stamp.chunks_revision);
         }
-        let camera_key = if cfg!(target_os = "android") {
-            self.camera.map(|v| ((v * 4.0).round() as i64) as u64)
-        } else {
-            self.camera.map(f64::to_bits)
-        };
+        let camera_key = self.camera.map(f64::to_bits);
         self.camera_stationary = self
             .previous_camera_key
             .is_none_or(|previous| previous == camera_key);

@@ -1,6 +1,6 @@
 //! Per-tick client visuals: the particle engine, `ClientLevel.animateTick`,
 //! campfire smoke and rain splashes (`ClientLevel.tickWeatherEffects`).
-use super::{Game, Screen};
+use super::Game;
 use horizon_client::assets::Properties;
 use horizon_client::camera::NearPlane;
 use horizon_client::fog::{
@@ -583,13 +583,10 @@ impl Game<'_> {
             if let Some(registry) = &self.pack.polytone_particles {
                 registry.set_biomes(biomes);
             }
-            let in_menu = cfg!(target_os = "android") && self.screen != Screen::Playing && self.screen != Screen::Chat;
-            if !in_menu {
-                animate_tick(self.res.animate(), &mut self.particles, &ctx, block);
-            }
+            animate_tick(self.res.animate(), &mut self.particles, &ctx, block);
             laps.lap("tp_animate");
             // The Horizon Weather option off means no rain visuals or sounds at all.
-            if !in_menu && rain > 0.0 && self.settings.horizon.weather {
+            if rain > 0.0 && self.settings.horizon.weather {
                 // ClientLevel.tickWeatherEffects: rain splashes within the weather
                 // radius, and the rain sound.
                 let mut random = LegacyRandom::new(self.world.game_time.wrapping_mul(312_987_231));

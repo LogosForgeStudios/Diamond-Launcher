@@ -109,9 +109,10 @@ fn sample_history(uv: vec2<f32>) -> vec3<f32> {
     let w2 = f * (0.5 + f * (2.0 - 1.5 * f));
     let w3 = f * f * (-0.5 + 0.5 * f);
     let w12 = w1 + w2;
-    let t0 = (centre - 1.0) / size;
-    let t3 = (centre + 2.0) / size;
-    let t12 = (centre + w2 / w12) / size;
+    let inv_size = 1.0 / size;
+    let t0 = (centre - 1.0) * inv_size;
+    let t3 = (centre + 2.0) * inv_size;
+    let t12 = (centre + w2 / w12) * inv_size;
     let c = textureSampleLevel(history, world_sampler, vec2(t12.x, t0.y), 0.0).rgb * (w12.x * w0.y)
         + textureSampleLevel(history, world_sampler, vec2(t0.x, t12.y), 0.0).rgb * (w0.x * w12.y)
         + textureSampleLevel(history, world_sampler, t12, 0.0).rgb * (w12.x * w12.y)
@@ -154,18 +155,25 @@ fn clip_box(c: vec3<f32>, lo: vec3<f32>, hi: vec3<f32>) -> vec3<f32> {
     let last = vec2<i32>(size) - 1;
     let p = clamp(vec2<i32>(floor(drawn)), vec2(0), last);
     let centre = textureLoad(world, p, 0);
-    var lo = to_ycocg(centre.rgb);
-    var hi = lo;
+    if taa.jitter.z > 0.0 {
+        return centre;
+    }
+    let centre_ycocg = to_ycocg(centre.rgb);
+    var lo = centre_ycocg;
+    var hi = centre_ycocg;
     // Mean and spread of the 3x3 (YCoCg): the history is clipped to a box around
     // the mean a few deviations wide, tighter than min..max, so that what changed
     // does not linger as a smear.
-    var m1 = vec3(0.0);
-    var m2 = vec3(0.0);
+    var m1 = centre_ycocg;
+    var m2 = centre_ycocg * centre_ycocg;
     // Reversed depth: the nearest of the 3x3 is the largest, and its motion keeps
     // the edges of what is in front from trailing.
-    var near = 0.0;
+    var near = textureLoad(depth, p, 0).r;
     for (var y = -1; y <= 1; y++) {
         for (var x = -1; x <= 1; x++) {
+            if x == 0 && y == 0 {
+                continue;
+            }
             let q = clamp(p + vec2(x, y), vec2(0), last);
             let c = to_ycocg(textureLoad(world, q, 0).rgb);
             lo = min(lo, c);
@@ -178,8 +186,8 @@ fn clip_box(c: vec3<f32>, lo: vec3<f32>, hi: vec3<f32>) -> vec3<f32> {
     let ndc = vec2(in.uv.x * 2.0 - 1.0, 1.0 - in.uv.y * 2.0);
     let previous = taa.reproject * vec4(ndc, near, 1.0);
     let uv = vec2(0.5, -0.5) * previous.xy / previous.w + 0.5;
-    if taa.jitter.z > 0.0 || any(uv != clamp(uv, vec2(0.0), vec2(1.0))) {
-        return vec4(centre.rgb, centre.a);
+    if any(uv != clamp(uv, vec2(0.0), vec2(1.0))) {
+        return centre;
     }
     // How far this pixel moved since the last frame, in output pixels.
     let speed = length((uv - in.uv) * vec2<f32>(textureDimensions(history)));

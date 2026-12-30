@@ -338,8 +338,7 @@ impl Game<'_> {
             // The meshes, once copied, are freed by a worker (`Streaming::free`).
             if uploads.is_empty() && self.pending_uploads.is_empty() {
                 // Nothing to upload or drain this frame.
-            } else if !cfg!(target_os = "android")
-                && !budgeted
+            } else if !budgeted
                 && self.pending_uploads.is_empty()
                 && uploads.len() <= AUTO_UPLOADS_AT_ONCE
             {

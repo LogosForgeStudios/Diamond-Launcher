@@ -2112,14 +2112,8 @@ impl Streaming {
         }
         candidates[..near_end].sort_unstable_by_key(|c| c.0);
         let room = (self.workers * 32).saturating_sub(self.meshing.len() + self.upload_backlog);
-        let bg_cap = if cfg!(target_os = "android") {
-            (self.workers * 4).max(8)
-        } else {
-            usize::MAX
-        };
-        let bg_room = room.min(bg_cap);
         let bg_slice = &mut candidates[near_end..];
-        let bg_take = bg_room.min(bg_slice.len());
+        let bg_take = room.min(bg_slice.len());
         if bg_take > 0 && bg_take < bg_slice.len() {
             bg_slice.select_nth_unstable_by_key(bg_take, |c| c.0);
         }

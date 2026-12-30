@@ -8019,12 +8019,12 @@ private fun SettingsTabContent(
                                     )
                                 }
                                 Slider(
-                                    value = settings.resolutionScale.toFloat(),
+                                    value = settings.resolutionScale.toFloat().coerceIn(25f, 200f),
                                     onValueChange = {
-                                        val s = ((it / 5f).roundToInt() * 5).coerceIn(50, 125)
+                                        val s = ((it / 5f).roundToInt() * 5).coerceIn(25, 200)
                                         onUpdateSettings(settings.copy(resolutionScale = s))
                                     },
-                                    valueRange = 50f..125f,
+                                    valueRange = 25f..200f,
                                 )
 
                                 Row(
@@ -8893,7 +8893,7 @@ private fun SettingsTabContent(
                             subtitle = "Shrink launcher thumbnail memory pool for extra game headroom",
                             checked = settings.lowRamImageCache,
                             onCheckedChange = { low ->
-                                RemoteImageCache.configure(context, low || smartMemory.isLowRamDevice)
+                                RemoteImageCache.configure(context, low)
                                 onUpdateSettings(settings.copy(lowRamImageCache = low))
                             },
                         )

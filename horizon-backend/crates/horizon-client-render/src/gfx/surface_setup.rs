@@ -49,19 +49,15 @@ pub(super) fn set_up_surface(
     };
     // Screenshots copy the presented frame back from the swapchain, frame
     // generation's present thread copies its frames in.
-    if !cfg!(target_os = "android") {
-        if super::native_render::world_drawn_hooked()
-            || caps.usages.contains(wgpu::TextureUsages::COPY_SRC)
-        {
+    if super::native_render::world_drawn_hooked()
+        || caps.usages.contains(wgpu::TextureUsages::COPY_SRC)
+    {
+        if caps.usages.contains(wgpu::TextureUsages::COPY_SRC) {
             config.usage |= wgpu::TextureUsages::COPY_SRC;
         }
-        if caps.usages.contains(wgpu::TextureUsages::COPY_DST) {
-            config.usage |= wgpu::TextureUsages::COPY_DST;
-        }
-    } else if super::native_render::world_drawn_hooked()
-        && caps.usages.contains(wgpu::TextureUsages::COPY_SRC)
-    {
-        config.usage |= wgpu::TextureUsages::COPY_SRC;
+    }
+    if caps.usages.contains(wgpu::TextureUsages::COPY_DST) {
+        config.usage |= wgpu::TextureUsages::COPY_DST;
     }
     if cfg!(target_os = "android") {
         config.desired_maximum_frame_latency = 1;

@@ -34,10 +34,9 @@ pub fn features(adapter: &wgpu::Adapter) -> wgpu::Features {
 }
 
 pub fn supported(device: &wgpu::Device) -> bool {
-    !cfg!(target_os = "android")
-        && device
-            .features()
-            .contains(wgpu::Features::FLOAT32_BLENDABLE)
+    device
+        .features()
+        .contains(wgpu::Features::FLOAT32_BLENDABLE)
 }
 
 /// What a stage's pipelines write: `OIT_*_SNIPPET`'s colour targets.

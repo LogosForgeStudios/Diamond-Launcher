@@ -638,16 +638,8 @@ use winit::{
 /// The time a frame spends uploading chunk meshes when the player set no
 /// Chunk Updates or Upload Budget: a burst past it waits for the next frames.
 const AUTO_UPLOAD_TIME: Duration = Duration::from_millis(2);
-const AUTO_UPLOAD_TIME_ARRIVING: Duration = if cfg!(target_os = "android") {
-    Duration::from_millis(3)
-} else {
-    Duration::from_millis(6)
-};
-const AUTO_UPLOADS_AT_ONCE: usize = if cfg!(target_os = "android") {
-    4
-} else {
-    8
-};
+const AUTO_UPLOAD_TIME_ARRIVING: Duration = Duration::from_millis(6);
+const AUTO_UPLOADS_AT_ONCE: usize = 8;
 /// The most changed columns far terrain waits on behind a mod's hold (`Game::lod_held`): past
 /// it, they go in as ever.
 const HELD_FAR_COLUMNS: usize = 1 << 13;
@@ -9931,7 +9923,7 @@ impl Game<'_> {
         }
         #[cfg(target_os = "android")]
         if let Some(target_res) = crate::entry::take_android_resolution_scale() {
-            let clamped = target_res.clamp(25, 125);
+            let clamped = target_res.clamp(25, 200);
             if self.settings.horizon.resolution_scale != clamped {
                 self.settings.horizon.resolution_scale = clamped;
                 self.settings.horizon.dynamic_resolution = false;
@@ -10006,7 +9998,7 @@ impl Game<'_> {
         } else {
             horizon_client::camera::view_matrix(view_yaw, view_pitch)
         };
-        let world_primitives = if self.title.is_none() && !(cfg!(target_os = "android") && in_menu) {
+        let world_primitives = if self.title.is_none() {
             self.world_primitive_geometry(camera, alpha, view)
         } else {
             Default::default()
@@ -10300,7 +10292,7 @@ impl Game<'_> {
             self.skin_frame.get_mut().clear_draws();
         }
         pr.lap("pr_entities");
-        let skip_world_extras = title || (cfg!(target_os = "android") && in_menu);
+        let skip_world_extras = title;
         let bolts = if skip_world_extras {
             Vec::new()
         } else {
@@ -12044,7 +12036,7 @@ impl Game<'_> {
                                     f64::from(gpu) * 100.0 / f64::from(ms(cpu).max(0.001));
                             }
                             let settled =
-                                !cfg!(target_os = "android") && self.screen == Screen::Playing && !self.streaming.terrain_loading();
+                                self.screen == Screen::Playing && !self.streaming.terrain_loading();
                             frame_autotune::observe(
                                 &self.settings.horizon,
                                 settled,

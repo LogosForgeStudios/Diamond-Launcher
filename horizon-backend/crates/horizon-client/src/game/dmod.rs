@@ -1776,7 +1776,7 @@ fn add_host_funcs(
         module_name,
         "set_resolution_scale",
         |_caller: Caller<'_, DmodHostState>, scale_percent: i32| {
-            crate::entry::set_android_resolution_scale(scale_percent.clamp(10, 100) as u32);
+            crate::entry::set_android_resolution_scale(scale_percent.clamp(25, 200) as u32);
             Ok(())
         },
     )?;

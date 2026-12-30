@@ -40,10 +40,14 @@ struct Out {
         let armor = in.uv.x >= 4.0;
         let offset = select(2.0, 4.0, armor);
         let mask = textureSample(atlas, atlas_sampler, in.uv - vec2(offset, 0.0)).a;
-        let item_sample = textureSample(glint_tex, glint_sampler, in.glint_uv);
-        let armor_sample = textureSample(glint_armor_tex, glint_sampler, in.glint_uv);
         if mask < 0.1 { discard; }
-        var glint = hud.size.w * select(item_sample, armor_sample, armor);
+        var sample_val: vec4<f32>;
+        if armor {
+            sample_val = textureSampleLevel(glint_armor_tex, glint_sampler, in.glint_uv, 0.0);
+        } else {
+            sample_val = textureSampleLevel(glint_tex, glint_sampler, in.glint_uv, 0.0);
+        }
+        var glint = hud.size.w * sample_val;
         let tint = hud.end_portal[2].yzw;
         if tint.x >= 0.0 {
             glint = vec4(max(glint.r, max(glint.g, glint.b)) * tint, glint.a);
@@ -71,14 +75,18 @@ struct CitSlots {
 @group(1) @binding(3) var<uniform> cit: CitSlots;
 @fragment fn fs_cit_glint(in: Out) -> @location(0) vec4<f32> {
     let mask = textureSample(atlas, atlas_sampler, in.uv).a;
+    if mask < 0.1 { discard; }
     let index = u32(round(in.color.r * 255.0));
     let slot = cit.slots[index];
-    let blurred = textureSampleLevel(cit_tex, cit_blur, in.glint_uv, index, 0.0);
-    let sharp = textureSampleLevel(cit_tex, cit_nearest, in.glint_uv, index, 0.0);
-    if mask < 0.1 { discard; }
+    var sampled: vec4<f32>;
+    if slot.blur.x > 0.5 {
+        sampled = textureSampleLevel(cit_tex, cit_blur, in.glint_uv, index, 0.0);
+    } else {
+        sampled = textureSampleLevel(cit_tex, cit_nearest, in.glint_uv, index, 0.0);
+    }
     // The layer's colour times its intensity (the glint strength option included) in alpha,
     // cut where vanilla's glint shader cuts, which CIT Resewn draws through.
-    var t = select(sharp, blurred, slot.blur.x > 0.5) * slot.rgba;
+    var t = sampled * slot.rgba;
     t.a *= in.color.a;
     if t.a < 0.1 { discard; }
     return t;

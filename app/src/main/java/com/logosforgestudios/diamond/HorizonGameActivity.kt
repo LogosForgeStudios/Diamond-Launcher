@@ -169,7 +169,7 @@ class HorizonGameActivity : NativeActivity() {
         flushQuickPrefsNow()
     }
 
-    private var currentResolutionScale: Int = 85
+    private var currentResolutionScale: Int = 100
     private var currentWindowAspectPreset: String = "Fullscreen"
     private var stretchWindowToFullscreen: Boolean = false
     private var builtinShaderEnabled: Boolean = false
@@ -1037,7 +1037,7 @@ class HorizonGameActivity : NativeActivity() {
         }
 
         displayPanel.addView(
-            buildSliderCard("3D Resolution Scale", 10, 100, currentResolutionScale, "%", 0f) { newScale ->
+            buildSliderCard("3D Resolution Scale", 25, 200, currentResolutionScale, "%", 0f) { newScale ->
                 currentResolutionScale = newScale
                 HorizonNativeBridge.setResolutionScale(newScale)
                 saveQuickPrefs()

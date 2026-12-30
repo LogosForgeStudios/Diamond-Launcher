@@ -1016,7 +1016,7 @@ fn diamond_builtin_shader(base_rgb: vec3<f32>, in: TerrainOut, raw_n: vec3<f32>,
     if builtin_on && in.emission == 0u {
         color = vec4(diamond_builtin_shader(color.rgb, in, face_n, false), color.a);
     }
-    color = mix(globals.fog_color * vec4(1.0, 1.0, 1.0, color.a), color, in.visibility);
+    color = vec4(mix(globals.fog_color.rgb, color.rgb, in.visibility), color.a);
     return solid_light(solid_finish_at(in, texel, color, du, dv));
 }
 // The water mirror (gfx.rs's reflection pass): what lies below the water plane
@@ -1048,7 +1048,7 @@ fn solid_color(in: TerrainOut, dx: vec3<f32>, dy: vec3<f32>, du: vec2<f32>, dv: 
     if globals.filtering.w > 0.001 && in.emission == 0u {
         color = vec4(diamond_builtin_shader(color.rgb, in, face_n, false), color.a);
     }
-    color = mix(globals.fog_color * vec4(1.0, 1.0, 1.0, color.a), color, in.visibility);
+    color = vec4(mix(globals.fog_color.rgb, color.rgb, in.visibility), color.a);
     return solid_light(solid_finish_at(in, texel, color, du, dv));
 }
 // The rest of a solid pixel's colour once it is kept: emission and fog.
@@ -1077,10 +1077,10 @@ fn solid_finish_at(in: TerrainOut, texel: vec4<f32>, color: vec4<f32>, du: vec2<
     // Fog turns a far surface into the fog's colour: it takes the fog's light with it, or a
     // fully fogged mountain would stand out from the fog behind it.
     // Without HDR output nothing reads the alpha, so its lighting is not worked out.
+    let fogged = max(linear_fog(in.spherical, globals.fog.x, globals.fog.y),
+        linear_fog(in.cylindrical, globals.fog.z, globals.fog.w)) * globals.fog_color.a;
     var emissive = 1.0;
     if HDR_LIGHTING && globals.hdr_light.z != 0.0 {
-        let fogged = max(linear_fog(in.spherical, globals.fog.x, globals.fog.y),
-            linear_fog(in.cylindrical, globals.fog.z, globals.fog.w)) * globals.fog_color.a;
         emissive = hdr_scene_alpha(mix(hdr_scene(in.scene.x, in.scene.y, hdr_facing()),
             globals.hdr_light.y, fogged));
         if in.emission > 0u {
@@ -1104,9 +1104,9 @@ fn solid_finish_at(in: TerrainOut, texel: vec4<f32>, color: vec4<f32>, du: vec2<
         if (in.emissive_layer & 0x80000000u) != 0u {
             mask.a = select(0.0, 1.0, mask.a >= 0.1);
         }
-        return apply_fog(vec4(mix(color.rgb, mask.rgb, mask.a), mix(emissive, hdr_mark(3u, 1.0), mask.a)), in.spherical, in.cylindrical);
+        return vec4(mix(mix(color.rgb, mask.rgb, mask.a), globals.fog_color.rgb, fogged), mix(emissive, hdr_mark(3u, 1.0), mask.a));
     }
-    return apply_fog(vec4(color.rgb, emissive), in.spherical, in.cylindrical);
+    return vec4(mix(color.rgb, globals.fog_color.rgb, fogged), emissive);
 }
 // HDR lighting on what's mostly opaque among translucent faces (water), drawn again after
 // them with only alpha written: `fs_translucent` blends its alpha as coverage, so a lake's

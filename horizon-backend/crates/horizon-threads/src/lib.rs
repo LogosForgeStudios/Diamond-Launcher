@@ -38,26 +38,8 @@ use std::sync::{
 pub fn worker_count() -> usize {
     static COUNT: OnceLock<usize> = OnceLock::new();
     *COUNT.get_or_init(|| {
-        let raw = parse_worker_count(std::env::var("HORIZON_WORKER_THREADS").ok())
-            .unwrap_or_else(|| {
-                if cfg!(target_os = "android") {
-                    std::thread::available_parallelism().map_or(4, |n| n.get())
-                } else {
-                    std::thread::available_parallelism().map_or(1, |n| n.get())
-                }
-            });
-        if cfg!(target_os = "android") {
-            let mem_gib = android_total_ram_kib().unwrap_or(4_000_000) / (1024 * 1024);
-            if mem_gib <= 2 {
-                raw.clamp(2, 3)
-            } else if mem_gib >= 7 {
-                raw.clamp(4, 6)
-            } else {
-                raw.clamp(2, 4)
-            }
-        } else {
-            raw
-        }
+        parse_worker_count(std::env::var("HORIZON_WORKER_THREADS").ok())
+            .unwrap_or_else(|| std::thread::available_parallelism().map_or(1, |n| n.get()))
     })
 }
 
@@ -182,40 +164,6 @@ pub fn default_workers() -> usize {
 /// [`default_workers`] for `cores` cores, of which `performance` (asked only here, the
 /// sysctl) are performance cores where the machine tells them apart (`None` elsewhere):
 /// one less than the smaller count, at least 1.
-#[cfg(target_os = "android")]
-fn android_total_ram_kib() -> Option<u64> {
-    static MEM_KIB: OnceLock<Option<u64>> = OnceLock::new();
-    *MEM_KIB.get_or_init(|| {
-        let meminfo = std::fs::read_to_string("/proc/meminfo").ok()?;
-        for line in meminfo.lines() {
-            if let Some(rest) = line.strip_prefix("MemTotal:") {
-                if let Some(kb) = rest.split_whitespace().next().and_then(|v| v.parse::<u64>().ok()) {
-                    return Some(kb);
-                }
-            }
-        }
-        None
-    })
-}
-
-#[cfg(not(target_os = "android"))]
-fn android_total_ram_kib() -> Option<u64> {
-    None
-}
-
-#[cfg(target_os = "android")]
-fn workers_for(cores: usize, _performance: impl FnOnce() -> Option<usize>) -> usize {
-    let mem_gib = android_total_ram_kib().unwrap_or(4_000_000) / (1024 * 1024);
-    if mem_gib <= 2 {
-        (cores / 2).clamp(1, 2)
-    } else if mem_gib >= 7 {
-        cores.saturating_sub(2).clamp(3, 5)
-    } else {
-        cores.saturating_sub(1).clamp(2, 3)
-    }
-}
-
-#[cfg(not(target_os = "android"))]
 fn workers_for(cores: usize, performance: impl FnOnce() -> Option<usize>) -> usize {
     let fast = performance().filter(|&n| n > 0).unwrap_or(cores);
     cores.min(fast).saturating_sub(1).max(1)

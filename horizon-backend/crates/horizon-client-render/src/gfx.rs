@@ -7420,7 +7420,7 @@ impl Renderer {
     /// native observers of the CPU entity stream retain their existing fallback.
     pub fn skins_entities(&self) -> bool {
         self.entity_skin.is_some()
-            && (!self.frame_gen.on || cfg!(target_os = "android"))
+            && !self.frame_gen.on
             && self.pack_post.as_ref().is_none_or(|(_, post)| {
                 post.as_ref().is_some_and(|post| post.skins_entities())
                     && !native_render::render_needs().entity_spans
@@ -7442,13 +7442,10 @@ impl Renderer {
     }
     /// Frame generation on or off (FSR 3.1's frame interpolation).
     pub fn set_frame_generation(&mut self, on: bool) {
-        if !on || cfg!(target_os = "android") {
+        if !on {
             self.frame_gen.stop();
         }
         self.frame_gen.on = on;
-        if cfg!(target_os = "android") {
-            self.frame_gen.made_share = on.then_some(0.5);
-        }
     }
     /// `upscale`: output pixels per rendered pixel, for TAA to rebuild (1: native).
     /// `sharpness`: how much TAA's upscaled picture is sharpened, 0..=1.
@@ -8528,7 +8525,6 @@ impl Renderer {
         // into frames of its own. Not over menus that blur the frame, a shader pack's
         // own post passes, HDR (or the 16-bit frame it was started with) or the title screen.
         let fg = self.frame_gen.on
-            && !cfg!(target_os = "android")
             && !self.frame_gen.paused
             && self.hdr.is_none()
             && self.output.frame.format == self.config.format.remove_srgb_suffix()
@@ -8988,8 +8984,7 @@ impl Renderer {
         let mirror_low = mirror_plane
             .zip(eye)
             .map(|(plane, eye)| 2.0 * (plane - frame.camera.y as f32) - eye.y);
-        let android_menu_active = cfg!(target_os = "android") && is_android_in_menu();
-        let culling = !frame.title && !android_menu_active && frame.cave_culling && !warp_on;
+        let culling = !frame.title && frame.cave_culling && !warp_on;
         if culling {
             crate::spans::time("occlusion", || {
                 self.start_occlusion(camera, frame.detail_distance)
@@ -9036,7 +9031,6 @@ impl Renderer {
             retiring: &self.lod_retiring,
         };
         if !frame.title
-            && !android_menu_active
             && let Some(gpu) = &mut self.gpu_culling
         {
             let (sections, rows) = (&mut self.sections, self.layout.sections());
@@ -9054,7 +9048,6 @@ impl Renderer {
             .is_some_and(|n| n.displacement.is_some());
         let mut gpu_frame = self.gpu_culling.is_some()
             && !frame.title
-            && !android_menu_active
             && !pack_terrain
             && shadow_view.is_none()
             && mirror_plane.is_none()
@@ -9123,7 +9116,7 @@ impl Renderer {
         let mut visible = std::mem::take(&mut self.visible);
         if frame.title {
             visible.clear();
-        } else if !android_menu_active || visible.is_empty() {
+        } else {
             visible.clear();
             crate::spans::time("visibility", || {
                 self.sections.walk(
@@ -9149,7 +9142,7 @@ impl Renderer {
         let mut visible_lods = std::mem::take(&mut self.visible_lods);
         if frame.title {
             visible_lods.clear();
-        } else if !android_menu_active || (visible_lods.is_empty() && !self.lods.is_empty()) {
+        } else {
             visible_lods.clear();
             visible_lods.extend(
                 self.lods
@@ -9256,7 +9249,7 @@ impl Renderer {
             // so upload the current mask here and keep animation updates ahead
             // of every draw in this command buffer. A GPU frame's walk leaves out
             // the sections GPU culling draws: every layer animates.
-            if !(cfg!(target_os = "android") && is_android_in_menu()) { self.animate(&mut encoder, frame.ticks, !frame.title && !gpu_frame); }
+            self.animate(&mut encoder, frame.ticks, !frame.title && !gpu_frame);
         }
         let listed = visible.len() + visible_lods.len();
         let instances = listed + shadow_visible.len();
@@ -9572,7 +9565,7 @@ impl Renderer {
                     v.key.2 * 16,
                 ];
                 let in_camera_section = v.key.0 == camera_section.0 && v.key.1 == camera_section.1 && v.key.2 == camera_section.2;
-                if (!s.sort.is_sorted() || (!android_menu_active && (nearby || scheduled)))
+                if (!s.sort.is_sorted() || nearby || scheduled)
                     && let Some(indices) = if in_camera_section {
                         s.sort
                             .update_near(camera.to_array(), origin, &mut self.translucent_sorter)
@@ -10466,17 +10459,12 @@ impl Renderer {
         // Phase 2 of occlusion culling draws over the depth, and a shader pack or TAA reads it.
         // Post effects (a resource pack's chains, `use_depth_buffer`) read the world's depth
         // after the world pass, as `GameRenderer.render` hands them the main target's.
-        let post_reads_depth = if cfg!(target_os = "android") {
-            !frame.title
-                && target_texture.usage().contains(wgpu::TextureUsages::COPY_SRC)
-                && frame
-                    .post_effects
-                    .effects
-                    .iter()
-                    .any(|e| e != "minecraft:end_of_frame")
-        } else {
-            !frame.title && !frame.post_effects.effects.is_empty()
-        };
+        let post_reads_depth = !frame.title
+            && frame
+                .post_effects
+                .effects
+                .iter()
+                .any(|e| e != "minecraft:end_of_frame");
         let keep_depth = pack_reads_world
             || post_reads_depth
             || (taa && self.world_post.taa)
@@ -10530,14 +10518,13 @@ impl Renderer {
                 .and_then(|p| p.1.as_ref())
                 .is_some_and(|p| p.has_weather());
         let world_window = effective_hud_window([self.config.width, self.config.height]);
-        let direct_swapchain = cfg!(target_os = "android")
-            && !pack_reads_world
+        let direct_swapchain = !pack_reads_world
             && !fg
             && !is_custom_window_aspect()
             && !is_vhs_fisheye_enabled()
             && !is_custom_post_enabled()
             && world_window == [self.config.width, self.config.height]
-            && (self.world_post.scale - 1.0).abs() <= 0.005
+            && (self.world_post.scale - 1.0).abs() < 1e-4
             && !self.world_post.antialias
             && !(taa && self.world_post.taa);
         let scaled = if direct_swapchain {
@@ -11021,8 +11008,7 @@ impl Renderer {
             .map(|n| n.frame.surface_view.clone());
         // Solid terrain through the visibility buffer (`visbuffer`): flat frames without a
         // pack drawing terrain, a material stage, a surface target or a shadow pass.
-        let vis_frame = !cfg!(target_os = "android")
-            && flat_frame
+        let vis_frame = flat_frame
             && !frame.title
             && !pack_terrain
             && !pack_draws_terrain
@@ -12404,7 +12390,7 @@ impl Renderer {
                 self.own_timing.as_mut(),
             );
         }
-        if !frame.title && !(cfg!(target_os = "android") && is_android_in_menu()) {
+        if !frame.title {
             let (depth, depth_size) = match &scaled {
                 Some((_, depth)) => (depth, self.world_post.size().unwrap_or(size)),
                 None => (&self.depth, size),

@@ -810,7 +810,7 @@ impl Game<'_> {
             now_ms: self.started.elapsed().as_millis() as i64,
             latest_input_ms: self.last_input.duration_since(self.started).as_millis() as i64,
             has_level: self.title.is_none(),
-            has_screen: !cfg!(target_os = "android") && (self.title.is_some() || self.screen != super::Screen::Playing),
+            has_screen: self.title.is_some() || self.screen != super::Screen::Playing,
             has_overlay: false,
         };
         let limit = framerate_limit(self.settings.max_fps as i32, context);
@@ -840,9 +840,6 @@ impl Game<'_> {
     /// frame's slot ends (not in scripted frame-count runs).
     pub(super) fn limit_frame(&mut self) {
         if self.options.frames.is_some() || self.options.paced_by_split {
-            return;
-        }
-        if cfg!(target_os = "android") && (self.screen != super::Screen::Playing || self.settings.max_fps == 0 || self.settings.max_fps as i32 >= 120) {
             return;
         }
         let limit = self.framerate_limit();
