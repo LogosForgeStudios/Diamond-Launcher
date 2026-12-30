@@ -156,6 +156,7 @@ jobs:
           KEY_RELEASE_ALIAS: ${{ secrets.KEY_RELEASE_ALIAS }}
           KEY_RELEASE_PASSWORD: ${{ secrets.KEY_RELEASE_PASSWORD }}
           MICROSOFT_CLIENT_ID: ${{ secrets.MICROSOFT_CLIENT_ID }}
+          MICROSOFT_AZURE_APP_APPROVED: ${{ secrets.MICROSOFT_AZURE_APP_APPROVED }}
         run: |
           export JAVA_HOME="${JAVA_HOME_21_X64}"
           export PATH="${JAVA_HOME}/bin:${PATH}"
@@ -173,7 +174,7 @@ jobs:
           elif [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             VER_TAG="${GITHUB_REF_NAME}"
           else
-            VER_TAG="v1.0.0.200-${GITHUB_SHA::7}"
+            VER_TAG="v1.0.0.210-${GITHUB_SHA::7}"
           fi
           echo "ver_tag=${VER_TAG}" >> "$GITHUB_OUTPUT"
 

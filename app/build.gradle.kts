@@ -8,6 +8,11 @@ val microsoftClientId = (
     project.findProperty("MICROSOFT_CLIENT_ID")?.toString()?.trim()?.takeIf { it.isNotBlank() }
         ?: System.getenv("MICROSOFT_CLIENT_ID")?.trim().orEmpty()
 )
+val microsoftAzureAppApproved = (
+    project.findProperty("MICROSOFT_AZURE_APP_APPROVED")?.toString()?.trim()?.equals("true", ignoreCase = true)
+        ?: System.getenv("MICROSOFT_AZURE_APP_APPROVED")?.trim()?.equals("true", ignoreCase = true)
+        ?: false
+)
 
 android {
     namespace = "com.logosforgestudios.diamond"
@@ -17,9 +22,10 @@ android {
         applicationId = "com.logosforgestudios.diamond"
         minSdk = 26
         targetSdk = 36
-        versionCode = 103
-        versionName = "1.0.0.200"
+        versionCode = 104
+        versionName = "1.0.0.210"
         buildConfigField("String", "MICROSOFT_CLIENT_ID", "\"${microsoftClientId.replace("\"", "")}\"")
+        buildConfigField("boolean", "MICROSOFT_AZURE_APP_APPROVED", microsoftAzureAppApproved.toString())
 
         vectorDrawables { useSupportLibrary = true }
         if (!enableAbiSplits) {

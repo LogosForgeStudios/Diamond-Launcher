@@ -1,5 +1,19 @@
 # Changelog
 
+## v1.0.0.210 — Microsoft Login 403 Hotfix
+
+> **NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.**
+
+### Fixes
+- **Fixed `"Minecraft Xbox login failed (403)"` on Microsoft Sign-In:**
+  - Gated the custom Azure Entra AppID behind an explicit `MICROSOFT_AZURE_APP_APPROVED` build flag (default `false` until Mojang completes `aka.ms/mce-reviewappid` allowlisting) so sign-ins use the working Microsoft Live OAuth flow out of the box without hitting Mojang's 403 app-registration rejection.
+  - Added automatic runtime fallback to the standard Live OAuth flow on Retry if an Azure AppID ever receives HTTP 403 from `api.minecraftservices.com/authentication/login_with_xbox`, plus clearer error diagnostics.
+
+### Special Thanks — DL Testers (Discord)
+Thanks to our Discord **DL Testers**: **! PRICKX | *Has Unlocked Games***, **NAHIM G**, **Atlast**, **ISG®TRX IRAQ**, **PHANTOM [BUSY]**, **R3han**, **Sion**, and **Tempy**.
+
+---
+
 ## v1.0.0.200 — Zero-Latency Input, Controller Fix, Microsoft Session Fix & Android 16 (16 KB)
 
 > **NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.**

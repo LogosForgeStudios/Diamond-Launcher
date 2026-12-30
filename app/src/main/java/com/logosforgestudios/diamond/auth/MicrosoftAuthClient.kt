@@ -65,9 +65,16 @@ object MicrosoftAuthClient {
     private const val MC_LOGIN_URL = "https:" + "/" + "/api.minecraftservices.com/authentication/login_with_xbox"
     private const val MC_PROFILE_URL = "https:" + "/" + "/api.minecraftservices.com/minecraft/profile"
 
-    fun isUsingApprovedAzureAppId(): Boolean = BuildConfig.MICROSOFT_CLIENT_ID.trim().isNotEmpty()
+    @Volatile
+    private var azureAppRejectedByMojang = false
 
-    private fun activeClientId(): String = BuildConfig.MICROSOFT_CLIENT_ID.trim().ifEmpty { FALLBACK_LIVE_CLIENT_ID }
+    fun isUsingApprovedAzureAppId(): Boolean =
+        BuildConfig.MICROSOFT_AZURE_APP_APPROVED &&
+            !azureAppRejectedByMojang &&
+            BuildConfig.MICROSOFT_CLIENT_ID.trim().isNotEmpty()
+
+    private fun activeClientId(): String =
+        if (isUsingApprovedAzureAppId()) BuildConfig.MICROSOFT_CLIENT_ID.trim() else FALLBACK_LIVE_CLIENT_ID
 
     suspend fun requestDeviceCode(): Result<DeviceCodeResponse> = withContext(Dispatchers.IO) {
         runCatching {
@@ -251,8 +258,16 @@ object MicrosoftAuthClient {
                 put("identityToken", "XBL3.0 x=$uhs;$xstsToken")
             }
             val (mcCode, mcBody) = postJson(MC_LOGIN_URL, mcPayload.toString())
+            if (mcCode == 403 && useAzureRpsPrefix) {
+                azureAppRejectedByMojang = true
+                throw IllegalStateException(
+                    "Mojang has not allowlisted this Azure AppID yet (403). Tap Retry to sign in with the standard Microsoft flow.",
+                )
+            }
             if (mcCode !in 200..299) {
-                throw IllegalStateException("Minecraft Xbox login failed ($mcCode)")
+                val detail = mcBody.trim().take(160)
+                val suffix = if (detail.isNotEmpty()) ": $detail" else ""
+                throw IllegalStateException("Minecraft Xbox login failed ($mcCode)$suffix")
             }
             val mcAccessToken = JSONObject(mcBody).getString("access_token")
             fetchProfile(mcAccessToken, msRefreshToken, xuid).getOrThrow()
