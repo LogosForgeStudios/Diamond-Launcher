@@ -48,29 +48,34 @@ pub(super) fn set_up_surface(
         Vec::new()
     };
     // Screenshots copy the presented frame back from the swapchain, frame
-    // generation's present thread copies its frames in.
-    if super::native_render::world_drawn_hooked()
-        || caps.usages.contains(wgpu::TextureUsages::COPY_SRC)
-    {
-        if caps.usages.contains(wgpu::TextureUsages::COPY_SRC) {
+    // generation's present thread copies its frames in. Keep COPY_SRC/COPY_DST
+    // off Android swapchains unless a native world-drawn hook needs COPY_SRC so
+    // mobile TBDR GPUs (Arm Mali AFBC / Qualcomm Adreno UBWC) keep framebuffer
+    // compression enabled on the swapchain.
+    if !cfg!(target_os = "android") {
+        if (super::native_render::world_drawn_hooked()
+            || caps.usages.contains(wgpu::TextureUsages::COPY_SRC))
+            && caps.usages.contains(wgpu::TextureUsages::COPY_SRC)
+        {
             config.usage |= wgpu::TextureUsages::COPY_SRC;
         }
-    }
-    if caps.usages.contains(wgpu::TextureUsages::COPY_DST) {
-        config.usage |= wgpu::TextureUsages::COPY_DST;
+        if caps.usages.contains(wgpu::TextureUsages::COPY_DST) {
+            config.usage |= wgpu::TextureUsages::COPY_DST;
+        }
+    } else if super::native_render::world_drawn_hooked()
+        && caps.usages.contains(wgpu::TextureUsages::COPY_SRC)
+    {
+        config.usage |= wgpu::TextureUsages::COPY_SRC;
     }
     if cfg!(target_os = "android") {
-        config.desired_maximum_frame_latency = 1;
+        config.desired_maximum_frame_latency = 2;
     }
-    // Arm Mali Vulkan drivers on Android (Midgard, Bifrost, and Valhall such as
-    // Mali-G52/G57) can stall vkAcquireNextImageKHR / BLASTBufferQueue under
-    // Mailbox, causing onPause / Input Dispatching ANRs. Force Fifo on Mali.
+    // Legacy Arm Mali Bifrost/Midgard Vulkan drivers (e.g. Mali-G52 MC2 r26p0)
+    // stall vkAcquireNextImageKHR / BLASTBufferQueue under Mailbox, causing ANRs.
+    // Modern Valhall Mali GPUs (e.g. Mali-G57/G68/G77/G78/G710/Immortalis) support
+    // Mailbox cleanly without stalling.
     let mut caps = caps;
-    let info = adapter.get_info();
-    let is_android_mali = cfg!(target_os = "android")
-        && info.backend == wgpu::Backend::Vulkan
-        && info.name.to_ascii_lowercase().contains("mali");
-    if is_android_mali || super::flat::is_broken_mali_vulkan(&info) {
+    if super::flat::is_broken_mali_vulkan(&adapter.get_info()) {
         caps.present_modes
             .retain(|mode| *mode != wgpu::PresentMode::Mailbox);
     }
