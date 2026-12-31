@@ -1588,12 +1588,12 @@ class HorizonEngine(context: Context) {
             ?: json?.optInt("resolutionScale", -1)?.takeIf { it in 25..200 }
             ?: prefs.getInt("resolutionScale", defaultResScale).coerceIn(25, 200)
 
-        val rawFps = json?.optInt("targetFps", -1)?.takeIf { it == 0 || it in 30..260 }
-            ?: prefs.getInt("targetFps", -1).takeIf { it == 0 || it in 30..260 }
-            ?: gMap["targetFps"]?.toIntOrNull()?.takeIf { it == 0 || it in 30..260 }
-            ?: oMap["maxFps"]?.toIntOrNull()?.takeIf { it == 0 || it in 30..260 }
+        val rawFps = json?.optInt("targetFps", -1)?.takeIf { it == 0 || it in 30..360 }
+            ?: prefs.getInt("targetFps", -1).takeIf { it == 0 || it in 30..360 }
+            ?: gMap["targetFps"]?.toIntOrNull()?.takeIf { it == 0 || it in 30..360 }
+            ?: oMap["maxFps"]?.toIntOrNull()?.takeIf { it == 0 || it in 30..260 }?.let { if (it >= 260) 0 else it }
             ?: 0
-        val fpsVal = if (rawFps == 0 || rawFps >= 260) 0 else rawFps.coerceIn(30, 240)
+        val fpsVal = if (rawFps == 0) 0 else rawFps.coerceIn(30, 360)
 
         val renderDist = oMap["renderDistance"]?.toIntOrNull()?.coerceIn(2, 128)
             ?: json?.optInt("renderDistance", -1)?.takeIf { it in 2..128 }
@@ -1603,9 +1603,9 @@ class HorizonEngine(context: Context) {
             ?: json?.optInt("simulationDistance", -1)?.takeIf { it in 2..32 }
             ?: prefs.getInt("simulationDistance", 12).coerceIn(2, 32)
 
-        val lodDist = gMap["lodDistance"]?.toIntOrNull()?.coerceIn(0, 128)
-            ?: json?.optInt("lodDistance", -1)?.takeIf { it in 0..128 }
-            ?: prefs.getInt("lodDistance", 0)
+        val lodDist = gMap["lodDistance"]?.toIntOrNull()?.coerceIn(0, 1024)
+            ?: json?.optInt("lodDistance", -1)?.takeIf { it in 0..1024 }
+            ?: prefs.getInt("lodDistance", 0).coerceIn(0, 1024)
 
         val caveCull = gMap["caveCulling"]?.let { it == "true" }
             ?: json?.optBoolean("caveCulling", prefs.getBoolean("caveCulling", true))
@@ -1838,10 +1838,14 @@ class HorizonEngine(context: Context) {
         val graphicsFile = File(targetInstanceDir, "horizon-graphics.txt")
         val existingGraphics = parseKeyValueFile(graphicsFile).toMutableMap()
         existingGraphics["preset"] = existingGraphics["preset"]?.takeIf { it in listOf("performance", "balanced", "quality", "ultra", "custom") } ?: "custom"
-        existingGraphics["lodDistance"] = settings.lodDistance.coerceIn(0, 128).toString()
+        existingGraphics["lodDistance"] = settings.lodDistance.coerceIn(0, 1024).toString()
         existingGraphics["farDetail"] = existingGraphics["farDetail"]?.takeIf { it in listOf("full", "reduced") } ?: "full"
         existingGraphics["caveCulling"] = settings.caveCulling.toString()
-        existingGraphics["entityCulling"] = if (settings.entityCulling) "async" else "off"
+        existingGraphics["entityCulling"] = if (settings.entityCulling) {
+            existingGraphics["entityCulling"]?.takeIf { it == "sync" || it == "async" } ?: "async"
+        } else {
+            "off"
+        }
         existingGraphics["entityCullingPrecheck"] = existingGraphics["entityCullingPrecheck"] ?: "16"
         existingGraphics["particleCulling"] = settings.particleCulling
         existingGraphics["leafCulling"] = if (settings.leafCulling == "aggressive") "solid_aggressive" else settings.leafCulling
@@ -1877,8 +1881,8 @@ class HorizonEngine(context: Context) {
         existingGraphics["upscaling"] = existingGraphics["upscaling"] ?: "native"
         existingGraphics["upscalingSharpness"] = existingGraphics["upscalingSharpness"] ?: "85"
         existingGraphics["screenshotQuality"] = existingGraphics["screenshotQuality"] ?: "1"
-        existingGraphics["frameGeneration"] = "off"
-        existingGraphics["hdr"] = "false"
+        existingGraphics["frameGeneration"] = existingGraphics["frameGeneration"] ?: "off"
+        existingGraphics["hdr"] = existingGraphics["hdr"] ?: "false"
         existingGraphics["batteryMode"] = settings.batteryMode.toString()
         existingGraphics["shadowCache"] = settings.shadowCache.toString()
         existingGraphics["graphicsApi"] = settings.graphicsApi
@@ -1892,7 +1896,13 @@ class HorizonEngine(context: Context) {
         }
         existingGraphics["batchTranslucent"] = settings.batchTranslucent.toString()
         existingGraphics["hdrSmoothGradients"] = existingGraphics["hdrSmoothGradients"] ?: "true"
-        existingGraphics["gpuCulling"] = if (settings.gpuCulling) "true" else "false"
+        existingGraphics["gpuCulling"] = if (settings.gpuCulling) {
+            "true"
+        } else if (existingGraphics["gpuCulling"] == "auto") {
+            "auto"
+        } else {
+            "false"
+        }
 
         val graphicsText = existingGraphics.entries.joinToString("\n") { "${it.key}:${it.value}" } + "\n"
         graphicsFile.parentFile?.mkdirs()
@@ -1908,9 +1918,6 @@ class HorizonEngine(context: Context) {
         existingOptions["fullscreen"] = "true"
         existingOptions["renderDistance"] = settings.renderDistance.coerceIn(2, 128).toString()
         existingOptions["simulationDistance"] = settings.simulationDistance.coerceIn(2, 32).toString()
-        if (!existingOptions.containsKey("menuBackgroundBlurriness")) {
-            existingOptions["menuBackgroundBlurriness"] = "0"
-        }
         if (!existingOptions.containsKey("entityShadows")) {
             existingOptions["entityShadows"] = "true"
         }

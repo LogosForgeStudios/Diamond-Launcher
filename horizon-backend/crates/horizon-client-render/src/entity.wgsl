@@ -80,10 +80,10 @@ struct Out {
     @location(14) scene: f32,
 }
 // Shipped light.glsl; normals are already transformed and RGBA8_SNORM packed.
+const ENTITY_LIGHT0: vec3<f32> = vec3(0.16169041, 0.80845207, -0.56591645);
 fn entity_light(normal: vec3<f32>, nether: bool) -> f32 {
-    let l0 = normalize(vec3(0.2, 1.0, -0.7));
-    let l1 = normalize(vec3(-0.2, select(1.0, -1.0, nether), 0.7));
-    return min(1.0, (max(0.0, dot(l0, normal)) + max(0.0, dot(l1, normal))) * 0.6 + 0.4);
+    let l1 = vec3(-0.16169041, select(0.80845207, -0.80845207, nether), 0.56591645);
+    return min(1.0, (max(0.0, dot(ENTITY_LIGHT0, normal)) + max(0.0, dot(l1, normal))) * 0.6 + 0.4);
 }
 // The OverlayTexture texel entity.vsh fetches (constants from overlay.rs):
 // the hurt red for overlays 1 and 8, the white row at column 15 for the
@@ -304,8 +304,9 @@ fn entity_tonemap_agx(color: vec3<f32>, vibrance_str: f32) -> vec3<f32> {
     let x4 = x2 * x2;
     val = 15.5 * x4 * x2 - 40.14 * x4 * val + 31.96 * x4 - 6.868 * x2 * val + 0.4298 * x2 + 0.1191 * val - 0.00232;
     let luma = dot(val, vec3(0.2126, 0.7152, 0.0722));
-    let power = mix(vec3(1.0), vec3(1.35), clamp(vibrance_str, 0.0, 1.0));
-    let sat = mix(1.0, 1.4, clamp(vibrance_str, 0.0, 1.0));
+    let vib = clamp(vibrance_str, 0.0, 1.0);
+    let power = mix(vec3(1.0), vec3(1.35), vib);
+    let sat = mix(1.0, 1.4, vib);
     val = pow(max(val, vec3(0.0)), power);
     val = vec3(luma) + sat * (val - vec3(luma));
     val = agx_mat_inv * val;
@@ -329,7 +330,7 @@ fn entity_filament_pbr(base_rgb: vec3<f32>, clip_xy: vec2<f32>, fog_a: f32, vibr
 
     let raw_sun = globals.sun.xyz;
     let sun_len = length(raw_sun);
-    let celestial = select(normalize(vec3(0.56, 0.70, 0.44)), raw_sun / sun_len, sun_len > 1e-4);
+    let celestial = select(vec3(0.56084204, 0.70105255, 0.44066160), raw_sun / sun_len, sun_len > 1e-4);
     let light_src = select(-celestial, celestial, celestial.y >= -0.05);
     let sun_dir = normalize(vec3(light_src.x, max(abs(light_src.y), 0.36), light_src.z + 0.22));
 
@@ -363,8 +364,12 @@ fn entity_filament_pbr(base_rgb: vec3<f32>, clip_xy: vec2<f32>, fog_a: f32, vibr
 // unrelated predicate" when entity_color's discards sit a function call below the entry point.
 fn entity_written_color(in: Out, color: vec4<f32>) -> vec4<f32> {
     if HDR_WRITE_LIGHT && globals.hdr_light.w != 0.0 && in.overlay != 11u && in.overlay != 12u {
-        var mark = hdr_entity_mark(in);
-        if in.overlay == 4u { mark = hdr_scene_alpha(globals.hdr_light.y); }
+        var mark: f32;
+        if in.overlay == 4u {
+            mark = hdr_scene_alpha(globals.hdr_light.y);
+        } else {
+            mark = hdr_entity_mark(in);
+        }
         return vec4(hdr_written(color.rgb, mark, globals.hdr_settings, globals.hdr_gains), color.a);
     }
     if FRAME_LINEAR && (in.overlay == 11u || in.overlay == 12u) {
@@ -469,12 +474,15 @@ fn shadow_color(in: Out) -> vec4<f32> {
     if in.overlay == 6u { uv.y = in.wrap.x + fract(in.uv.y) * in.wrap.y; }
     let texel = textureSample(atlas, atlas_sampler, uv);
     if texel.a < 0.1 { discard; }
-    return vec4(0.0, 0.0, 0.0, hdr_entity_mark(in));
+    return vec4(0.0, 0.0, 0.0, hdr_entity_mark_texel(in, texel));
 }
 fn hdr_entity_mark(in: Out) -> f32 {
     var uv = in.uv;
     if in.overlay == 6u { uv.y = in.wrap.x + fract(in.uv.y) * in.wrap.y; }
     let texel = textureSample(atlas, atlas_sampler, uv);
+    return hdr_entity_mark_texel(in, texel);
+}
+fn hdr_entity_mark_texel(in: Out, texel: vec4<f32>) -> f32 {
     // Additive and procedural colour draws can survive where the legacy mark pass skips.
     if texel.a < 0.1 { return 1.0; }
     // Fog hides a light source and the light on a surface as it hides everything else.

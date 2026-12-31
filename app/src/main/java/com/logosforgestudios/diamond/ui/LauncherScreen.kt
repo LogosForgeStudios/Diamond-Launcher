@@ -8064,11 +8064,11 @@ private fun SettingsTabContent(
                                     )
                                 }
                                 Slider(
-                                    value = settings.simulationDistance.toFloat().coerceIn(2f, 16f),
+                                    value = settings.simulationDistance.toFloat().coerceIn(2f, 32f),
                                     onValueChange = {
-                                        onUpdateSettings(settings.copy(simulationDistance = it.roundToInt().coerceIn(2, 16)))
+                                        onUpdateSettings(settings.copy(simulationDistance = it.roundToInt().coerceIn(2, 32)))
                                     },
-                                    valueRange = 2f..16f,
+                                    valueRange = 2f..32f,
                                 )
 
                                 Row(
@@ -8086,12 +8086,12 @@ private fun SettingsTabContent(
                                     )
                                 }
                                 Slider(
-                                    value = settings.lodDistance.toFloat(),
+                                    value = settings.lodDistance.toFloat().coerceIn(0f, 512f),
                                     onValueChange = {
-                                        val v = ((it / 8f).roundToInt() * 8).coerceIn(0, 128)
+                                        val v = ((it / 8f).roundToInt() * 8).coerceIn(0, 512)
                                         onUpdateSettings(settings.copy(lodDistance = v))
                                     },
-                                    valueRange = 0f..128f,
+                                    valueRange = 0f..512f,
                                 )
 
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)

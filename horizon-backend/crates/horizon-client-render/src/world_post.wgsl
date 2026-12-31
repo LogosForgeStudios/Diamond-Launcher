@@ -190,17 +190,18 @@ fn clip_box(c: vec3<f32>, lo: vec3<f32>, hi: vec3<f32>) -> vec3<f32> {
         return centre;
     }
     // How far this pixel moved since the last frame, in output pixels.
-    let speed = length((uv - in.uv) * vec2<f32>(textureDimensions(history)));
-    let moving = clamp(speed / 6.0, 0.0, 1.0);
-    let mean = m1 / 9.0;
-    let sigma = sqrt(max(m2 / 9.0 - mean * mean, vec3(0.0)));
+    let hist_size = vec2<f32>(textureDimensions(history));
+    let speed = length((uv - in.uv) * hist_size);
+    let moving = clamp(speed * (1.0 / 6.0), 0.0, 1.0);
+    let mean = m1 * (1.0 / 9.0);
+    let sigma = sqrt(max(m2 * (1.0 / 9.0) - mean * mean, vec3(0.0)));
     let wide = mix(1.25, 0.75, moving) * sigma;
     let past = from_ycocg(clip_box(to_ycocg(sample_history(uv)), max(lo, mean - wide), min(hi, mean + wide)));
     // How far the sample landed from this pixel's centre, in output pixels: a
     // Gaussian of it scales the new frame's share, so that frames whose sample
     // fell far away (most of them when upscaling) barely move the pixel. Under
     // motion the history is resampled every frame and blurs, so new frames weigh more.
-    let off = (drawn - (vec2<f32>(p) + 0.5)) * vec2<f32>(textureDimensions(history)) / size;
+    let off = (drawn - (vec2<f32>(p) + 0.5)) * hist_size / size;
     let share = mix(0.1, 0.3, moving) * exp(-2.0 * dot(off, off));
     // The alpha carries the emissive mark through to HDR output (hdr.wgsl).
     return vec4(mix(past, centre.rgb, share), centre.a);

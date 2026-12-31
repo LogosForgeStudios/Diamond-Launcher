@@ -149,7 +149,7 @@ fn rotated_grid(uv: vec2<f32>, layer: u32, pixel: vec2<f32>, du: vec2<f32>,
     let min_pixel = min(pixel.x, pixel.y);
     let du_len = length(du);
     let dv_len = length(dv);
-    let effective = sqrt(max(min(du_len, dv_len) * max(du_len, dv_len), 0.0));
+    let effective = sqrt(du_len * dv_len);
     let exact = max(0.0, log2(max(effective / max(min_pixel, 1e-12), 1e-12)));
     // From this level on the sprite is a single texel (0: the views stop before one is), and
     // the sampler clamps any level past it to it: there every tap reads the same value, so
@@ -789,13 +789,14 @@ fn tonemap_agx(color: vec3<f32>, vibrance_str: f32) -> vec3<f32> {
     );
     var val = agx_mat * max(color, vec3(1e-6));
     val = clamp(log2(val), vec3(-12.47393), vec3(4.026069));
-    val = (val - vec3(-12.47393)) / (4.026069 - (-12.47393));
+    val = (val - vec3(-12.47393)) * (1.0 / (4.026069 - (-12.47393)));
     let x2 = val * val;
     let x4 = x2 * x2;
     val = 15.5 * x4 * x2 - 40.14 * x4 * val + 31.96 * x4 - 6.868 * x2 * val + 0.4298 * x2 + 0.1191 * val - 0.00232;
     let luma = dot(val, vec3(0.2126, 0.7152, 0.0722));
-    let power = mix(vec3(1.0), vec3(1.35), clamp(vibrance_str, 0.0, 1.0));
-    let sat = mix(1.0, 1.4, clamp(vibrance_str, 0.0, 1.0));
+    let vib = clamp(vibrance_str, 0.0, 1.0);
+    let power = mix(vec3(1.0), vec3(1.35), vib);
+    let sat = mix(1.0, 1.4, vib);
     val = pow(max(val, vec3(0.0)), power);
     val = vec3(luma) + sat * (val - vec3(luma));
     val = agx_mat_inv * val;
@@ -899,7 +900,8 @@ fn diamond_builtin_shader(base_rgb: vec3<f32>, in: TerrainOut, raw_n: vec3<f32>,
             let refl_elev = clamp(refl_dir.y, 0.0, 1.0);
             let rayleigh_sky = mix(horizon_col, zenith_col, pow(refl_elev, 0.55));
             let mie_cos = max(dot(refl_dir, sun_dir), 0.0);
-            let mie_phase = (1.0 - 0.72 * 0.72) / (4.0 * 3.14159265 * pow(max(1.0 + 0.72 * 0.72 - 2.0 * 0.72 * mie_cos, 0.02), 1.5));
+            let mie_w_denom = max(1.0 + 0.72 * 0.72 - 2.0 * 0.72 * mie_cos, 0.02);
+            let mie_phase = (1.0 - 0.72 * 0.72) / (4.0 * 3.14159265 * mie_w_denom * sqrt(mie_w_denom));
             let refl_env = rayleigh_sky + sun_col * min(mie_phase * 0.12, 1.4);
 
             let fresnel = f_schlick(f0_w, nov);
@@ -909,11 +911,7 @@ fn diamond_builtin_shader(base_rgb: vec3<f32>, in: TerrainOut, raw_n: vec3<f32>,
             let refl_weight = select(vec3(0.08), fresnel * spec_ao, water_refl);
             lin_col = mix(deep_water, refl_env, clamp(refl_weight, vec3(0.0), vec3(0.92))) + select(vec3(0.0), sun_glint, water_refl);
         } else {
-            let nov = max(dot(n, view_dir), 1e-4);
             let nol = max(dot(n, sun_dir), 0.0);
-            let h = normalize(view_dir + sun_dir);
-            let noh = max(dot(n, h), 0.0);
-            let voh = max(dot(view_dir, h), 0.0);
 
             let contact_occ = smoothstep(0.94, 0.56, ao);
             let sun_face = smoothstep(0.06, 0.34, nol);
@@ -951,7 +949,7 @@ fn diamond_builtin_shader(base_rgb: vec3<f32>, in: TerrainOut, raw_n: vec3<f32>,
         let sun_cos = max(dot(cam_ray, sun_dir), 0.0);
         let mie_g = 0.74;
         let mie_denom = max(1.0 + mie_g * mie_g - 2.0 * mie_g * sun_cos, 0.03);
-        let mie_scatter = ((1.0 - mie_g * mie_g) / (4.0 * 3.14159265 * pow(mie_denom, 1.5))) * (0.16 + sunset_factor * 0.28) * max(daylight, 0.20);
+        let mie_scatter = ((1.0 - mie_g * mie_g) / (4.0 * 3.14159265 * mie_denom * sqrt(mie_denom))) * (0.16 + sunset_factor * 0.28) * max(daylight, 0.20);
         let fog_inscatter = mix(horizon_col, fog_lin, 0.45) + sun_col * min(mie_scatter, 0.85);
         lin_col = mix(lin_col, fog_inscatter, exp_fog);
 
@@ -1238,8 +1236,8 @@ struct NativeModelOut {
     var color = sprite_grad(in.uv, in.sprite, dpdx(in.uv), dpdy(in.uv)) * in.color;
     if NATIVE_MODEL_ALPHA_CUTOFF > 0.0 && color.a < NATIVE_MODEL_ALPHA_CUTOFF { discard; }
     if any(in.normal != vec3(0.0)) {
-        let light0 = normalize(vec3(0.2, 1.0, -0.7));
-        let light1 = normalize(vec3(-0.2, select(1.0, -1.0, globals.time.y > 0.5), 0.7));
+        let light0 = vec3(0.16169041, 0.80845207, -0.56591645);
+        let light1 = vec3(-0.16169041, select(0.80845207, -0.80845207, globals.time.y > 0.5), 0.56591645);
         let shade = min(1.0, (max(0.0, dot(light0, in.normal))
             + max(0.0, dot(light1, in.normal))) * 0.6 + 0.4);
         color = vec4(color.rgb * shade, color.a);
@@ -1376,13 +1374,14 @@ fn sky_tonemap_agx(color: vec3<f32>, vibrance_str: f32) -> vec3<f32> {
     );
     var val = agx_mat * max(color, vec3(1e-6));
     val = clamp(log2(val), vec3(-12.47393), vec3(4.026069));
-    val = (val - vec3(-12.47393)) / (4.026069 - (-12.47393));
+    val = (val - vec3(-12.47393)) * (1.0 / (4.026069 - (-12.47393)));
     let x2 = val * val;
     let x4 = x2 * x2;
     val = 15.5 * x4 * x2 - 40.14 * x4 * val + 31.96 * x4 - 6.868 * x2 * val + 0.4298 * x2 + 0.1191 * val - 0.00232;
     let luma = dot(val, vec3(0.2126, 0.7152, 0.0722));
-    let power = mix(vec3(1.0), vec3(1.35), clamp(vibrance_str, 0.0, 1.0));
-    let sat = mix(1.0, 1.4, clamp(vibrance_str, 0.0, 1.0));
+    let vib = clamp(vibrance_str, 0.0, 1.0);
+    let power = mix(vec3(1.0), vec3(1.35), vib);
+    let sat = mix(1.0, 1.4, vib);
     val = pow(max(val, vec3(0.0)), power);
     val = vec3(luma) + sat * (val - vec3(luma));
     val = agx_mat_inv * val;
@@ -1405,7 +1404,7 @@ fn sky_along_ray(d: vec3<f32>) -> vec3<f32> {
             let sunset_factor = clamp(globals.sunrise.a * 1.65, 0.0, 1.0);
             let raw_sun = globals.sun.xyz;
             let sun_len = length(raw_sun);
-            let celestial = select(normalize(vec3(0.56, 0.70, 0.44)), raw_sun / sun_len, sun_len > 1e-4);
+            let celestial = select(vec3(0.56084204, 0.70105255, 0.44066160), raw_sun / sun_len, sun_len > 1e-4);
             let light_src = select(-celestial, celestial, celestial.y >= -0.05);
             let sun_dir = normalize(vec3(light_src.x, max(abs(light_src.y), 0.18), light_src.z + 0.18));
 
@@ -1428,7 +1427,7 @@ fn sky_along_ray(d: vec3<f32>) -> vec3<f32> {
             let sun_cos = max(dot(d, sun_dir), 0.0);
             let mie_g = 0.78;
             let mie_denom = max(1.0 + mie_g * mie_g - 2.0 * mie_g * sun_cos, 0.018);
-            let mie_aureole = ((1.0 - mie_g * mie_g) / (4.0 * 3.14159265 * pow(mie_denom, 1.5))) * (0.14 + sunset_factor * 0.34) * max(daylight, 0.18);
+            let mie_aureole = ((1.0 - mie_g * mie_g) / (4.0 * 3.14159265 * mie_denom * sqrt(mie_denom))) * (0.14 + sunset_factor * 0.34) * max(daylight, 0.18);
             let sun_col = mix(
                 mix(vec3(1.18, 1.08, 0.94), vec3(1.48, 0.74, 0.34), sunset_factor),
                 vec3(0.42, 0.54, 0.86),

@@ -14,16 +14,16 @@ mod source_tests;
 pub const GRAIN: u64 = 256;
 /// The largest page of the section arena, and of arenas shaders bind whole
 /// as storage, in bytes.
-#[cfg(any(target_pointer_width = "32", target_os = "android"))]
+#[cfg(target_pointer_width = "32")]
 pub const PAGE_BYTES: u64 = 64 << 20;
-#[cfg(not(any(target_pointer_width = "32", target_os = "android")))]
+#[cfg(not(target_pointer_width = "32"))]
 pub const PAGE_BYTES: u64 = 256 << 20;
 /// The largest page of an arena no shader binds as storage: under 2 GiB, where
 /// DirectX 12 and OpenGL cap buffers (`i32::MAX`), with room for the bytes
 /// wgpu-core adds to vertex buffers; the device's own limit still applies.
-#[cfg(any(target_pointer_width = "32", target_os = "android"))]
+#[cfg(target_pointer_width = "32")]
 pub const LARGE_PAGE_BYTES: u64 = 128 << 20;
-#[cfg(not(any(target_pointer_width = "32", target_os = "android")))]
+#[cfg(not(target_pointer_width = "32"))]
 pub const LARGE_PAGE_BYTES: u64 = (1 << 31) - (1 << 20);
 
 /// Free vertex ranges: start -> length, never adjacent.
@@ -110,28 +110,28 @@ impl Page {
 
 /// An arena with this many bytes in free ranges, at least half of its pages,
 /// has a page worth emptying (`Arena::sparsest`).
-#[cfg(any(target_pointer_width = "32", target_os = "android"))]
+#[cfg(target_pointer_width = "32")]
 const COMPACT_MIN_FREE: u64 = 32 << 20;
-#[cfg(not(any(target_pointer_width = "32", target_os = "android")))]
+#[cfg(not(target_pointer_width = "32"))]
 const COMPACT_MIN_FREE: u64 = 128 << 20;
 /// A page of at least this many bytes shrinks (`Arena::oversized`) when a page
 /// of its ranges in use halves it or is `PAGE_BYTES` smaller.
-#[cfg(any(target_pointer_width = "32", target_os = "android"))]
+#[cfg(target_pointer_width = "32")]
 const SHRINK_MIN_BYTES: u64 = 16 << 20;
-#[cfg(not(any(target_pointer_width = "32", target_os = "android")))]
+#[cfg(not(target_pointer_width = "32"))]
 const SHRINK_MIN_BYTES: u64 = 64 << 20;
-#[cfg(any(target_pointer_width = "32", target_os = "android"))]
+#[cfg(target_pointer_width = "32")]
 const INITIAL_PAGE_MAX_BYTES: u64 = 8 << 20;
-#[cfg(any(target_pointer_width = "32", target_os = "android"))]
+#[cfg(target_pointer_width = "32")]
 const GROWTH_STEP_BYTES: u64 = 8 << 20;
-#[cfg(not(any(target_pointer_width = "32", target_os = "android")))]
+#[cfg(not(target_pointer_width = "32"))]
 const GROWTH_STEP_BYTES: u64 = PAGE_BYTES;
 
 fn effective_page_bytes(base: u64) -> u64 {
     base
 }
 
-#[cfg(any(target_pointer_width = "32", target_os = "android"))]
+#[cfg(target_pointer_width = "32")]
 fn effective_initial_page_max_bytes() -> u64 {
     INITIAL_PAGE_MAX_BYTES
 }
@@ -238,7 +238,7 @@ impl Arena {
             bytes = bytes.min(limits.max_storage_buffer_binding_size);
         }
         let page_limit = (bytes / stride) / GRAIN * GRAIN;
-        #[cfg(any(target_pointer_width = "32", target_os = "android"))]
+        #[cfg(target_pointer_width = "32")]
         let capacity = capacity
             .min((effective_initial_page_max_bytes() / stride) / GRAIN * GRAIN)
             .max(GRAIN);
@@ -434,7 +434,7 @@ impl Arena {
                 return Some((last as u32, start));
             }
         }
-        let new_page_capacity = if cfg!(any(target_pointer_width = "32", target_os = "android")) {
+        let new_page_capacity = if cfg!(target_pointer_width = "32") {
             ((effective_growth_step_bytes() / self.stride) / GRAIN * GRAIN).max(GRAIN)
         } else {
             1 << 20

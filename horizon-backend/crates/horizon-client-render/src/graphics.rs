@@ -695,23 +695,18 @@ pub fn gpu_culling_lost() -> bool {
     GPU_CULLING_LOST.load(std::sync::atomic::Ordering::Relaxed)
 }
 
-/// The farthest LOD Distance, in chunks, on integrated GPUs other than
-/// Apple's: they share the CPU's memory bandwidth, and past it far terrain
-/// costs them more frame time than it is worth.
-pub const INTEGRATED_LOD_DISTANCE: u32 = 128;
-/// Whether `INTEGRATED_LOD_DISTANCE` applies to this adapter. Apple's GPUs
-/// are integrated too, with memory and bandwidth enough for every distance.
-pub fn lod_capped(info: &wgpu::AdapterInfo) -> bool {
-    info.device_type == wgpu::DeviceType::IntegratedGpu && !info.name.starts_with("Apple")
+/// Legacy constant retained for API compatibility; LOD distance is no longer
+/// silently capped by GPU tier.
+pub const INTEGRATED_LOD_DISTANCE: u32 = crate::lod::MAX_CHUNKS;
+/// Returns false: LOD distance honors the user's explicit setting on all GPUs
+/// without silent hardware-tier throttling.
+pub fn lod_capped(_info: &wgpu::AdapterInfo) -> bool {
+    false
 }
-/// A LOD distance as far terrain uses it on this adapter.
-pub fn lod_distance_capped(distance: u32, info: &wgpu::AdapterInfo) -> u32 {
-    let distance = distance.min(crate::lod::MAX_CHUNKS);
-    if lod_capped(info) {
-        distance.min(INTEGRATED_LOD_DISTANCE)
-    } else {
-        distance
-    }
+/// A LOD distance as far terrain uses it, bounded only by the engine's structural
+/// `crate::lod::MAX_CHUNKS` limit.
+pub fn lod_distance_capped(distance: u32, _info: &wgpu::AdapterInfo) -> u32 {
+    distance.min(crate::lod::MAX_CHUNKS)
 }
 impl Graphics {
     /// `lod_distance` as far terrain uses it on this adapter.
@@ -1837,24 +1832,15 @@ mod tests {
         );
         let m4 = adapter("Apple M4 Pro", wgpu::DeviceType::IntegratedGpu);
         let discrete = adapter("NVIDIA GeForce RTX 4070", wgpu::DeviceType::DiscreteGpu);
-        for (distance, capped) in [(0, 0), (64, 64), (128, 128), (256, 128), (1024, 128)] {
+        for distance in [0, 64, 128, 256, 1024] {
             let g = Graphics {
                 lod_distance: distance,
                 ..Graphics::default()
             };
-            assert_eq!(g.lod_distance_on(&hd620), capped);
+            assert_eq!(g.lod_distance_on(&hd620), distance);
             assert_eq!(g.lod_distance_on(&m4), distance);
             assert_eq!(g.lod_distance_on(&discrete), distance);
         }
-        assert!(
-            crate::graphics_ui::rows()
-                .into_iter()
-                .flat_map(|(_, groups)| groups.into_iter().flat_map(|(_, rows)| rows))
-                .any(|r| r
-                    .text
-                    .contains(&format!("{INTEGRATED_LOD_DISTANCE} chunks"))),
-            "the LOD Distance description names the cap"
-        );
     }
 
     #[test]
