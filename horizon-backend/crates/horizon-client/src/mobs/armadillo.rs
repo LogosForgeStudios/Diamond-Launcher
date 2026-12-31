@@ -324,6 +324,7 @@ fn undead(s: Species) -> bool {
             | Species::Zoglin
             | Species::Drowned
             | Species::Husk
+            | Species::Frostbite
             | Species::ZombieNautilus
             | Species::Wither
             | Species::Phantom

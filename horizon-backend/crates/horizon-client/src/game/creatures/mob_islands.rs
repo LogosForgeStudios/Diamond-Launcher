@@ -492,6 +492,7 @@ fn reads_villages(species: Species) -> bool {
             | Species::Zombie
             | Species::ZombieVillager
             | Species::Husk
+            | Species::Frostbite
             | Species::Drowned
             | Species::ZombifiedPiglin
     )

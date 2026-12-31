@@ -583,6 +583,7 @@ impl Game<'_> {
                     species,
                     Species::Zombie
                         | Species::Husk
+                        | Species::Frostbite
                         | Species::Drowned
                         | Species::ZombieVillager
                         | Species::Skeleton

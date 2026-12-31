@@ -26,7 +26,7 @@ const TRAP_INVULNERABLE: i32 = 60;
 fn zombie_kind(s: Species) -> bool {
     matches!(
         s,
-        Species::Zombie | Species::Husk | Species::Drowned | Species::ZombieVillager
+        Species::Zombie | Species::Husk | Species::Drowned | Species::ZombieVillager | Species::Frostbite
     )
 }
 

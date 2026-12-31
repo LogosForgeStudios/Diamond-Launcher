@@ -414,7 +414,7 @@ impl MobTypes {
         let vanilla = species::ALL
             .iter()
             .map(|def| (format!("minecraft:{}", def.name), def));
-        for (id, def) in vanilla.chain(mod_types) {
+        for (id, def) in mod_types.chain(vanilla) {
             let t = &types[&id];
             if t.is_null() {
                 continue;

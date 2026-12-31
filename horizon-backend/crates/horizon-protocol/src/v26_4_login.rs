@@ -869,9 +869,19 @@ pub struct SessionKeys26_4 {
 impl SessionKeys26_4 {
     /// Perform a fresh random-key X25519 + HKDF-SHA256 key exchange for Minecraft 26.4 (protocol 778).
     pub fn exchange(request: &EncryptionRequest26_4, client_name: &str) -> Result<Self> {
+        Self::exchange_with_protocol(request, client_name, PROTOCOL_VERSION_26_4)
+    }
+
+    /// Perform a fresh random-key X25519 + HKDF-SHA256 key exchange bound to the negotiated wire protocol
+    /// version (e.g. 778 for 26.4, 779 for 26.4.1).
+    pub fn exchange_with_protocol(
+        request: &EncryptionRequest26_4,
+        client_name: &str,
+        protocol_version: i32,
+    ) -> Result<Self> {
         let mut priv_key = [0u8; 32];
         crate::crypto::random_bytes(&mut priv_key)?;
-        Self::derive(request, client_name, priv_key, PROTOCOL_VERSION_26_4)
+        Self::derive(request, client_name, priv_key, protocol_version)
     }
 
     /// Deterministic derivation matching vanilla 26.4 `SessionKeyExchange` (server = Peer A, client = Peer B).
@@ -1151,5 +1161,24 @@ mod tests {
         assert_eq!(keys.client_to_server_iv.to_vec(), hex_decode("455fca0b6de4ecb1fea71f311cd52a59"));
         assert_eq!(keys.signature.to_vec(), hex_decode("e8b40f3f777e8f8e16413cd5924a2c41da4ad22cc017a63f02c6b95de5250c5b"));
         assert_eq!(keys.server_hash, "MIGQ9FMKA14E6K3QLLAT6HIKBKQQ9M8NDQQIL35U");
+    }
+
+    #[test]
+    fn v26_4_1_protocol_779_changes_keys_and_signature() {
+        let server_priv = [7u8; 32];
+        let server_pub = encode_x25519_spki(&x25519_public_key(server_priv));
+        let req = EncryptionRequest26_4 {
+            server_id: String::new(),
+            public_key: server_pub,
+            salt: 0x0123_4567_89ab_cdef_u64 as i64,
+            should_authenticate: true,
+        };
+        let client_priv = [9u8; 32];
+        let k778 = SessionKeys26_4::derive(&req, "Tino", client_priv, 778).unwrap();
+        let k779 = SessionKeys26_4::derive(&req, "Tino", client_priv, 779).unwrap();
+        assert_ne!(k778.signature, k779.signature);
+        assert_ne!(k778.server_to_client_key, k779.server_to_client_key);
+        assert_ne!(k778.client_to_server_key, k779.client_to_server_key);
+        assert_eq!(k778.server_hash, k779.server_hash);
     }
 }

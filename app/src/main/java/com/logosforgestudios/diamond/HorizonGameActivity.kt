@@ -3367,19 +3367,35 @@ class HorizonGameActivity : NativeActivity() {
             }
         }
 
+        val fromPhysicalKeyboard = (event.source and InputDevice.SOURCE_KEYBOARD) == InputDevice.SOURCE_KEYBOARD &&
+            event.deviceId != android.view.KeyCharacterMap.VIRTUAL_KEYBOARD &&
+            event.device?.isVirtual != true
+        if (fromPhysicalKeyboard) {
+            if (!hardwareKeyboardConnected) {
+                hardwareKeyboardConnected = true
+                HorizonNativeBridge.setHardwareKeyboardConnected(true)
+            }
+            setTouchControlsFadedByHardware(true)
+        }
+        val liveNativeImeWanted = runCatching { HorizonNativeBridge.isImeWanted() }.getOrDefault(cachedNativeImeWanted)
+        cachedNativeImeWanted = liveNativeImeWanted
+        val textInputActive = imeBridgeView?.hasFocus() == true || liveNativeImeWanted
+
+        if (event.action == KeyEvent.ACTION_MULTIPLE) {
+            val chars = event.characters
+            if (textInputActive && !chars.isNullOrEmpty()) {
+                if (imeBridgeView?.hasFocus() == true) {
+                    imeBridgeView?.commitExternalText(chars)
+                } else {
+                    postNativeTextCommit(chars)
+                }
+                return true
+            }
+        }
+
         val isDown = event.action == KeyEvent.ACTION_DOWN
         val isUp = event.action == KeyEvent.ACTION_UP
         if (isDown || isUp) {
-            val fromPhysicalKeyboard = (event.source and InputDevice.SOURCE_KEYBOARD) == InputDevice.SOURCE_KEYBOARD &&
-                event.device?.isVirtual == false
-            if (fromPhysicalKeyboard) {
-                if (!hardwareKeyboardConnected) {
-                    hardwareKeyboardConnected = true
-                    HorizonNativeBridge.setHardwareKeyboardConnected(true)
-                }
-                setTouchControlsFadedByHardware(true)
-            }
-            val textInputActive = imeBridgeView?.hasFocus() == true || (hardwareKeyboardConnected && cachedNativeImeWanted)
             if (textInputActive) {
                 if (isDown && event.isCtrlPressed) {
                     when (event.keyCode) {

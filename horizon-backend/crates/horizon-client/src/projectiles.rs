@@ -57,17 +57,29 @@ pub fn thrown_types() -> &'static [ThrownType] {
 pub(crate) fn register_test_types() {
     let _ = register_thrown_types([("ruby:bolt".into(), "ruby:gem".into(), 2.0)]);
 }
+/// Built-in Minecraft 26.4 ("The Deep Freeze") throwable Ice Ball definition.
+static ICE_BALL_THROWN: ThrownType = ThrownType {
+    id: "minecraft:ice_ball",
+    item: "minecraft:ice_ball",
+    damage: 3.0,
+};
 /// the mod type with entity type `id`; out of line, as vanilla's never are.
 #[cold]
 #[inline(never)]
 pub fn thrown_type(id: &str) -> Option<&'static ThrownType> {
-    thrown_types().iter().find(|t| t.id == id)
+    thrown_types()
+        .iter()
+        .find(|t| t.id == id)
+        .or_else(|| (id == "minecraft:ice_ball").then_some(&ICE_BALL_THROWN))
 }
 /// the mod type `item` throws (the first in registry order).
 #[cold]
 #[inline(never)]
 pub fn thrown_by_item(item: &str) -> Option<&'static ThrownType> {
-    thrown_types().iter().find(|t| t.item == item)
+    thrown_types()
+        .iter()
+        .find(|t| t.item == item)
+        .or_else(|| (item == "minecraft:ice_ball").then_some(&ICE_BALL_THROWN))
 }
 
 #[derive(Clone, Debug, PartialEq)]

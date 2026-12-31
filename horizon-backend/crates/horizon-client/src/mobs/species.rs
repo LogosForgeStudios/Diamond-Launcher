@@ -50,6 +50,7 @@ pub enum Species {
     Husk,
     Drowned,
     ZombieVillager,
+    Frostbite,
     Skeleton,
     Stray,
     Bogged,
@@ -709,6 +710,20 @@ pub const ALL: &[Def] = &[
         ],
         Some("entity.zombie_villager.step"),
         Baby::Abs(0.49, 0.98, 0.67)
+    ),
+    def!(
+        Frostbite,
+        "frostbite",
+        "zombie#main",
+        "entity/zombie/frostbite",
+        A::Zombie,
+        [
+            "entity.frostbite.ambient",
+            "entity.frostbite.hurt",
+            "entity.frostbite.death"
+        ],
+        Some("entity.frostbite.step"),
+        Baby::Abs(0.49, 0.98, 0.775)
     ),
     def!(
         Skeleton,
@@ -1443,7 +1458,7 @@ impl Def {
             Species::Pufferfish => &["pufferfish_small", "pufferfish_medium"],
             Species::Dolphin => &["dolphin_baby"],
             Species::Villager => &["villager_baby", "villager_no_hat", "villager_baby_no_hat"],
-            Species::Zombie => &["zombie_baby"],
+            Species::Zombie | Species::Frostbite => &["zombie_baby"],
             Species::Husk => &["husk_baby"],
             Species::Drowned => &["drowned_baby"],
             Species::ZombieVillager => &[
@@ -1477,6 +1492,7 @@ impl Def {
                 | S::Husk
                 | S::Drowned
                 | S::ZombieVillager
+                | S::Frostbite
                 | S::Skeleton
                 | S::Stray
                 | S::Bogged
@@ -1546,6 +1562,7 @@ impl Def {
                     | S::ZombieHorse
                     | S::Drowned
                     | S::ZombieVillager
+                | S::Frostbite
                     | S::Skeleton
                     | S::Stray
                     | S::Bogged
@@ -1591,6 +1608,7 @@ impl Def {
                 | S::Husk
                 | S::Drowned
                 | S::ZombieVillager
+                | S::Frostbite
                 | S::Skeleton
                 | S::Stray
                 | S::Bogged
@@ -1762,7 +1780,11 @@ impl Def {
     pub fn brain(&self) -> Brain {
         match self.species {
             Species::Chicken => Brain::Chicken,
-            Species::Zombie | Species::Husk | Species::Drowned | Species::ZombieVillager => {
+            Species::Zombie
+            | Species::Husk
+            | Species::Drowned
+            | Species::ZombieVillager
+            | Species::Frostbite => {
                 Brain::Zombie
             }
             Species::Skeleton | Species::Stray | Species::Bogged | Species::Parched => {

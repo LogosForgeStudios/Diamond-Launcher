@@ -485,6 +485,10 @@ pub fn body(m: &Mob) -> (Cow<'static, str>, Cow<'_, str>) {
             baby_or(m, "zombie#main", "zombie_baby#main"),
             b("entity/zombie/zombie"),
         ),
+        S::Frostbite => (
+            baby_or(m, "zombie#main", "zombie_baby#main"),
+            b("entity/zombie/frostbite"),
+        ),
         S::Husk => (
             baby_or(m, "husk#main", "husk_baby#main"),
             b("entity/zombie/husk"),

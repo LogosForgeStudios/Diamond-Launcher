@@ -1014,6 +1014,7 @@ fn run(
     } else {
         handshake::LOGIN
     };
+    let wire_protocol_26_4 = probed_protocol.unwrap_or(horizon_core::version::PROTOCOL_VERSION_26_4);
     if is_26_4 {
         let mut host_26_4 = intention_host.unwrap_or_else(|| {
             horizon_protocol::v26_4_login::IntentionHost26_4 {
@@ -1023,12 +1024,11 @@ fn run(
         });
         host_26_4.host = host.clone();
         let host_26_4 = host_26_4.with_srv_origin(&original_host, original_port);
-        let wire_protocol = probed_protocol.unwrap_or(horizon_core::version::PROTOCOL_VERSION_26_4);
         let body = horizon_protocol::v26_4_login::encode_intention_26_4_with_protocol(
             &host_26_4,
             port,
             intent,
-            wire_protocol,
+            wire_protocol_26_4,
         )
         .map_err(e)?;
         c.send(&body).map_err(e)?;
@@ -1063,8 +1063,12 @@ fn run(
             let req = horizon_protocol::v26_4_login::EncryptionRequest26_4::decode(&payload)
                 .map_err(e)?;
             status(send, &tr(lang, "connect.authorizing"));
-            let keys = horizon_protocol::v26_4_login::SessionKeys26_4::exchange(&req, name)
-                .map_err(e)?;
+            let keys = horizon_protocol::v26_4_login::SessionKeys26_4::exchange_with_protocol(
+                &req,
+                name,
+                wire_protocol_26_4,
+            )
+            .map_err(e)?;
             if req.should_authenticate {
                 let signed_in = auth.is_some();
                 let authenticated = auth

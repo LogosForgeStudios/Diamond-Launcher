@@ -336,7 +336,7 @@ fn build_deep_freeze_content_mod() -> ContentMod {
         },
         Item {
             id: "minecraft:frostbite_spawn_egg".to_owned(),
-            template: "minecraft:stray_spawn_egg".to_owned(),
+            template: "minecraft:zombie_spawn_egg".to_owned(),
             max_stack_size: Some(64),
             ..Default::default()
         },
@@ -358,7 +358,7 @@ fn build_deep_freeze_content_mod() -> ContentMod {
     content.entity_types = vec![
         EntityType {
             id: "minecraft:frostbite".to_owned(),
-            template: "minecraft:stray".to_owned(),
+            template: "minecraft:zombie".to_owned(),
             item: None,
             damage: 0.0,
             attributes: BTreeMap::new(),
@@ -975,7 +975,7 @@ fn apply_deep_freeze_worldgen_and_commands(root: &Path) -> Result<()> {
 /// 1 biome (`ice_caves`) + full Overworld worldgen (noises, surface rules, tags, features,
 /// placed features, biome parameters) and all command registries are registered.
 ///
-/// Idempotent and fast on repeat boots via `deep_freeze_26_4_v2.stamp`.
+/// Idempotent and fast on repeat boots via `deep_freeze_26_4_v3.stamp`.
 pub fn apply_deep_freeze_26_4_in_place(root: &Path) -> Result<bool> {
     let facts_path = root.join("facts.json");
     if !facts_path.is_file() {
@@ -984,6 +984,27 @@ pub fn apply_deep_freeze_26_4_in_place(root: &Path) -> Result<bool> {
     let stamp_path = root.join(DEEP_FREEZE_STAMP);
     if stamp_path.is_file() && facts_has_brittle_ice(root) {
         return Ok(false);
+    }
+
+    // Migrate cached entity-types.json if a prior stamp templated minecraft:frostbite on minecraft:stray.
+    let et_path = root.join("entity-types.json");
+    if et_path.is_file() {
+        if let Ok(mut doc) = read_json(&et_path) {
+            if let Some(J::Obj(fb)) = doc.at("minecraft:frostbite") {
+                let mut changed = false;
+                for (k, v) in fb.iter_mut() {
+                    if k == "template" && matches!(v, J::Str(s) if s == "minecraft:stray") {
+                        *v = J::Str("minecraft:zombie".to_owned());
+                        changed = true;
+                    }
+                }
+                if changed {
+                    if let Ok(bytes) = serde_json::to_vec(&doc) {
+                        let _ = atomic_write(&et_path, &bytes);
+                    }
+                }
+            }
+        }
     }
 
     // Phase 1: Blocks, items, entities, creative tabs, NBT tables (skipped if already patched in v1)

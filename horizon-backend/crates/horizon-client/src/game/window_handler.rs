@@ -237,7 +237,7 @@ impl Game<'_> {
                         }
                         continue;
                     }
-                    if self.title_input_active() {
+                    if self.title_input_active() && self.screen != Screen::Options {
                         if pressed {
                             let (w, h) = self.gui_size();
                             match code {

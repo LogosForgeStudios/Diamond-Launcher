@@ -421,6 +421,7 @@ mod android {
                 prev_hook(info);
             }));
 
+            let _ = horizon_platform::hooks::register(&horizon_friends::game::HOOKS);
             horizon_client::entry::set_android_app(app);
             horizon_client::entry::main();
             horizon_client::audio::shutdown_android_audio();

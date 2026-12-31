@@ -652,7 +652,7 @@ pub fn custom_server_ai_step(m: &mut Mob, cx: &mut Cx) {
     if m.species() == Species::ZombifiedPiglin {
         return zombified_piglin_step(m, cx);
     }
-    if matches!(m.species(), Species::Zombie | Species::Husk) && m.alive() {
+    if matches!(m.species(), Species::Zombie | Species::Husk | Species::Frostbite) && m.alive() {
         if m.extra.counter2 > 0 && !m.fluids.eye_in_water {
             // ConversionTracker.tick: leaving the water ends a started
             // conversion too.
@@ -661,10 +661,10 @@ pub fn custom_server_ai_step(m: &mut Mob, cx: &mut Cx) {
         } else if m.extra.counter2 > 0 {
             m.extra.counter2 -= 1;
             if m.extra.counter2 == 0 {
-                let (kind, sound) = if m.species() == Species::Husk {
-                    ("minecraft:zombie", "entity.husk.converted_to_zombie")
-                } else {
-                    ("minecraft:drowned", "entity.zombie.converted_to_drowned")
+                let (kind, sound) = match m.species() {
+                    Species::Husk => ("minecraft:zombie", "entity.husk.converted_to_zombie"),
+                    Species::Frostbite => ("minecraft:zombie", "entity.husk.converted_to_zombie"),
+                    _ => ("minecraft:drowned", "entity.zombie.converted_to_drowned"),
                 };
                 // ConversionTracker.doConversion: convertTo(type,
                 // ConversionParams.single(this, true, true)); levelEvent

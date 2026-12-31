@@ -109,9 +109,10 @@ object MicrosoftAuthClient {
     suspend fun pollDeviceCodeToken(deviceCode: String): DevicePollResult = withContext(Dispatchers.IO) {
         runCatching {
             val useAzure = isUsingApprovedAzureAppId()
-            val url = if (useAzure) AZURE_TOKEN_URL else LIVE_TOKEN_URL
+            val cid = activeClientId()
+            val url = if (useAzure) AZURE_TOKEN_URL else "$LIVE_TOKEN_URL?client_id=${enc(cid)}"
             val form = "grant_type=${enc("urn:ietf:params:oauth:grant-type:device_code")}" +
-                "&client_id=${enc(activeClientId())}" +
+                "&client_id=${enc(cid)}" +
                 "&device_code=${enc(deviceCode)}"
             val (code, body) = postForm(url, form)
             val json = runCatching { JSONObject(body) }.getOrNull()
@@ -204,22 +205,37 @@ object MicrosoftAuthClient {
         useAzureRpsPrefix: Boolean = isUsingApprovedAzureAppId(),
     ): Result<MinecraftProfileResult> = withContext(Dispatchers.IO) {
         runCatching {
-            val rpsPrefix = if (useAzureRpsPrefix) "d=" else "t="
-            val xblPayload = JSONObject().apply {
-                put(
-                    "Properties",
-                    JSONObject().apply {
-                        put("AuthMethod", "RPS")
-                        put("SiteName", "user.auth.xboxlive.com")
-                        put("RpsTicket", "$rpsPrefix$msAccessToken")
-                    },
-                )
-                put("RelyingParty", "http:" + "/" + "/auth.xboxlive.com")
-                put("TokenType", "JWT")
+            // Approved Azure Entra apps require "d=<token>"; the Live Nintendo Switch
+            // client (00000000441cc96b) expects the bare access token (fallback to "t=" if needed).
+            val ticketCandidates = if (useAzureRpsPrefix) {
+                listOf("d=$msAccessToken")
+            } else {
+                listOf(msAccessToken, "t=$msAccessToken")
             }
-            val (xblCode, xblBody) = postJson(XBL_AUTH_URL, xblPayload.toString())
+            var xblCode = 0
+            var xblBody = ""
+            for (ticket in ticketCandidates) {
+                val xblPayload = JSONObject().apply {
+                    put(
+                        "Properties",
+                        JSONObject().apply {
+                            put("AuthMethod", "RPS")
+                            put("SiteName", "user.auth.xboxlive.com")
+                            put("RpsTicket", ticket)
+                        },
+                    )
+                    put("RelyingParty", "http:" + "/" + "/auth.xboxlive.com")
+                    put("TokenType", "JWT")
+                }
+                val res = postJson(XBL_AUTH_URL, xblPayload.toString(), extraHeaders = mapOf("x-xbl-contract-version" to "1"))
+                xblCode = res.first
+                xblBody = res.second
+                if (xblCode in 200..299) break
+            }
             if (xblCode !in 200..299) {
-                throw IllegalStateException("Xbox Live auth failed ($xblCode)")
+                val detail = xblBody.trim().take(160)
+                val suffix = if (detail.isNotEmpty()) ": $detail" else ""
+                throw IllegalStateException("Xbox Live auth failed ($xblCode)$suffix")
             }
             val xblJson = JSONObject(xblBody)
             val xblToken = xblJson.getString("Token")
@@ -236,7 +252,7 @@ object MicrosoftAuthClient {
                 put("RelyingParty", "rp:" + "/" + "/api.minecraftservices.com/")
                 put("TokenType", "JWT")
             }
-            val (xstsCode, xstsBody) = postJson(XSTS_AUTH_URL, xstsPayload.toString())
+            val (xstsCode, xstsBody) = postJson(XSTS_AUTH_URL, xstsPayload.toString(), extraHeaders = mapOf("x-xbl-contract-version" to "1"))
             if (xstsCode !in 200..299) {
                 val xErr = runCatching { JSONObject(xstsBody).optLong("XErr", 0L) }.getOrDefault(0L)
                 val reason = when (xErr) {
@@ -486,7 +502,11 @@ object MicrosoftAuthClient {
         }
     }
 
-    private fun postJson(url: String, jsonBody: String): Pair<Int, String> {
+    private fun postJson(
+        url: String,
+        jsonBody: String,
+        extraHeaders: Map<String, String> = emptyMap(),
+    ): Pair<Int, String> {
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             doOutput = true
@@ -494,6 +514,7 @@ object MicrosoftAuthClient {
             readTimeout = 15000
             setRequestProperty("Content-Type", "application/json")
             setRequestProperty("Accept", "application/json")
+            extraHeaders.forEach { (k, v) -> setRequestProperty(k, v) }
         }
         return try {
             conn.outputStream.use { it.write(jsonBody.toByteArray(StandardCharsets.UTF_8)) }

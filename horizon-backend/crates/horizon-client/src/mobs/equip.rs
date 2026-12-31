@@ -192,7 +192,7 @@ fn is_skeleton(s: Species) -> bool {
 fn is_zombie(s: Species) -> bool {
     matches!(
         s,
-        Species::Zombie | Species::Husk | Species::Drowned | Species::ZombieVillager
+        Species::Zombie | Species::Husk | Species::Drowned | Species::ZombieVillager | Species::Frostbite
     )
 }
 
@@ -224,6 +224,7 @@ pub fn wants_to_pick_up(
         species,
         Species::Zombie
             | Species::Husk
+            | Species::Frostbite
             | Species::Drowned
             | Species::ZombieVillager
             | Species::ZombifiedPiglin

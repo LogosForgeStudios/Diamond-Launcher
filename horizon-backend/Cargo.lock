@@ -1469,6 +1469,7 @@ dependencies = [
  "android-activity",
  "diamond-dmod-core",
  "horizon-client",
+ "horizon-friends",
  "horizon-mods",
  "horizon-platform",
  "horizon-shader-api",

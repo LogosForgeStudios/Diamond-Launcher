@@ -21,7 +21,8 @@ sha1 = "0.10"
 horizon-platform  = { path = "../horizon-platform", features = ["prepare", "protocol", "world"] }
 # The game's `entry` (and the Android event-loop hook it builds the window with).
 # Audio feature enabled for Android; device probe thread is guarded in audio.rs.
-horizon-client     = { path = "../horizon-client", default-features = false }
+horizon-client     = { path = "../horizon-client", default-features = false, features = ["friends"] }
+horizon-friends    = { path = "../horizon-friends", features = ["game"] }
 horizon-threads    = { path = "../horizon-threads" }
 horizon-shader-api = { path = "../horizon-shader-api" }
 horizon-mods       = { path = "../horizon-mods", features = ["index"] }

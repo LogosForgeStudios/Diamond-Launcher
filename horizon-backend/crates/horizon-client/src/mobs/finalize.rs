@@ -589,6 +589,7 @@ pub fn transient(m: &Mob, a: Attr) -> Option<(f64, Op)> {
     match m.species() {
         Species::Zombie
         | Species::Husk
+        | Species::Frostbite
         | Species::Drowned
         | Species::ZombieVillager
         | Species::ZombifiedPiglin => Some((0.5, Op::AddMultipliedBase)),
@@ -880,6 +881,7 @@ fn zombie(s: Species) -> bool {
         s,
         Species::Zombie
             | Species::Husk
+            | Species::Frostbite
             | Species::Drowned
             | Species::ZombieVillager
             | Species::ZombifiedPiglin
