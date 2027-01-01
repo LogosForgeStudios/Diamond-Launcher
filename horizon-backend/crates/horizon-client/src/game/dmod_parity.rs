@@ -237,6 +237,9 @@ pub struct DmodParityState {
     pub world_sprites: Vec<ParityWorldSprite>,
     pub world_quads: Vec<ParityWorldQuad>,
     pub hand_poses: HashMap<i32, [f32; 7]>,
+    pub arm_poses: HashMap<i32, [f32; 7]>,
+    pub item_poses: HashMap<i32, [f32; 7]>,
+    pub hand_overrides: HashMap<i32, i32>,
     pub camera_view_proj: [f32; 16],
     pub block_colors: HashMap<(String, i32), u32>,
     pub item_colors: HashMap<(String, i32), u32>,
@@ -505,6 +508,9 @@ impl Default for DmodParityState {
             world_sprites: Vec::new(),
             world_quads: Vec::new(),
             hand_poses: HashMap::new(),
+            arm_poses: HashMap::new(),
+            item_poses: HashMap::new(),
+            hand_overrides: HashMap::new(),
             camera_view_proj: [
                 1.0, 0.0, 0.0, 0.0,
                 0.0, 1.0, 0.0, 0.0,
@@ -2753,6 +2759,53 @@ fn register_doc07_rendering_and_hud(
         "set_hand_pose",
         |mut caller: Caller<'_, DmodHostState>, hand: i32, dx: f32, dy: f32, dz: f32, rx: f32, ry: f32, rz: f32, scale: f32| {
             caller.data_mut().parity.hand_poses.insert(hand, [dx, dy, dz, rx, ry, rz, scale]);
+        },
+    )?;
+
+    linker.func_wrap(
+        module_name,
+        "set_arm_pose",
+        |mut caller: Caller<'_, DmodHostState>, hand: i32, dx: f32, dy: f32, dz: f32, rx: f32, ry: f32, rz: f32, scale: f32| {
+            caller.data_mut().parity.arm_poses.insert(hand, [dx, dy, dz, rx, ry, rz, scale]);
+        },
+    )?;
+
+    linker.func_wrap(
+        module_name,
+        "set_item_pose",
+        |mut caller: Caller<'_, DmodHostState>, hand: i32, dx: f32, dy: f32, dz: f32, rx: f32, ry: f32, rz: f32, scale: f32| {
+            caller.data_mut().parity.item_poses.insert(hand, [dx, dy, dz, rx, ry, rz, scale]);
+        },
+    )?;
+
+    linker.func_wrap(
+        module_name,
+        "set_hand_override",
+        |mut caller: Caller<'_, DmodHostState>, hand: i32, flags: i32| {
+            if flags == 0 {
+                caller.data_mut().parity.hand_overrides.remove(&hand);
+            } else {
+                caller.data_mut().parity.hand_overrides.insert(hand, flags);
+            }
+        },
+    )?;
+
+    linker.func_wrap(
+        module_name,
+        "reset_hand_pose",
+        |mut caller: Caller<'_, DmodHostState>, hand: i32| {
+            let p = &mut caller.data_mut().parity;
+            if hand < 0 {
+                p.hand_poses.clear();
+                p.arm_poses.clear();
+                p.item_poses.clear();
+                p.hand_overrides.clear();
+            } else {
+                p.hand_poses.remove(&hand);
+                p.arm_poses.remove(&hand);
+                p.item_poses.remove(&hand);
+                p.hand_overrides.remove(&hand);
+            }
         },
     )?;
 
