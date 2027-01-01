@@ -33,6 +33,13 @@ class TouchControlsOverlay(
     private val onOpenQuickSettings: () -> Unit = {},
 ) : View(context) {
 
+    init {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            isContextClickable = true
+            setOnContextClickListener { true }
+        }
+    }
+
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {

@@ -196,6 +196,8 @@ class HorizonGameActivity : NativeActivity() {
     private var hardwareMouseConnected: Boolean = false
     private var touchControlsFadedByHardware: Boolean = false
     private var lastMouseButtonsMask: Int = 0
+    private var lastHardwareRightClickUptimeMs: Long = 0L
+    private var mouseRightClickFromBackKeyDown: Boolean = false
     private var lastUncapturedMouseX: Float = Float.NaN
     private var lastUncapturedMouseY: Float = Float.NaN
     private var initialHardwareToastShown: Boolean = false
@@ -422,6 +424,9 @@ class HorizonGameActivity : NativeActivity() {
     private fun registerSystemBackCallback() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && backCallback == null) {
             val cb = OnBackInvokedCallback {
+                if (hardwareMouseConnected && (SystemClock.uptimeMillis() - lastHardwareRightClickUptimeMs) < 200L) {
+                    return@OnBackInvokedCallback
+                }
                 if (manualImeOpen || lastImeWanted || imeWasVisibleSinceRequest) {
                     imeDismissCooldownUntilMs = SystemClock.uptimeMillis() + 500L
                     manualImeOpen = false
@@ -2607,7 +2612,15 @@ class HorizonGameActivity : NativeActivity() {
         overlay.setImeActive(wantedNow)
         touchOverlay = overlay
 
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            decor.isContextClickable = true
+            decor.setOnContextClickListener { true }
+        }
         val root = FrameLayout(this).also { container ->
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                container.isContextClickable = true
+                container.setOnContextClickListener { true }
+            }
             container.setOnGenericMotionListener { _, ev ->
                 gamepadProcessor?.handleMotionEvent(ev) == true || handleHardwareMouseEvent(ev)
             }
@@ -3004,10 +3017,28 @@ class HorizonGameActivity : NativeActivity() {
             }
             MotionEvent.ACTION_BUTTON_PRESS,
             MotionEvent.ACTION_BUTTON_RELEASE,
+            -> {
+                val pressed = event.actionMasked == MotionEvent.ACTION_BUTTON_PRESS
+                val mask = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && event.actionButton != 0) {
+                    if (pressed) {
+                        event.buttonState or event.actionButton
+                    } else {
+                        event.buttonState and event.actionButton.inv()
+                    }
+                } else {
+                    event.buttonState
+                }
+                syncMouseButtonChanges(mask)
+                return true
+            }
             MotionEvent.ACTION_DOWN,
             MotionEvent.ACTION_UP,
             -> {
                 syncMouseButtonChanges(event.buttonState)
+                return true
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                syncMouseButtonChanges(0)
                 return true
             }
             MotionEvent.ACTION_SCROLL -> {
@@ -3029,12 +3060,45 @@ class HorizonGameActivity : NativeActivity() {
             postNativeMouseButton(0, (buttonState and MotionEvent.BUTTON_PRIMARY) != 0)
         }
         if ((changed and MotionEvent.BUTTON_SECONDARY) != 0) {
-            postNativeMouseButton(1, (buttonState and MotionEvent.BUTTON_SECONDARY) != 0)
+            lastHardwareRightClickUptimeMs = SystemClock.uptimeMillis()
+            val down = (buttonState and MotionEvent.BUTTON_SECONDARY) != 0
+            if (down) {
+                mouseRightClickFromBackKeyDown = false
+            }
+            postNativeMouseButton(1, down)
         }
         if ((changed and MotionEvent.BUTTON_TERTIARY) != 0) {
             postNativeMouseButton(2, (buttonState and MotionEvent.BUTTON_TERTIARY) != 0)
         }
+        if ((changed and MotionEvent.BUTTON_BACK) != 0) {
+            postNativeMouseButton(3, (buttonState and MotionEvent.BUTTON_BACK) != 0)
+        }
+        if ((changed and MotionEvent.BUTTON_FORWARD) != 0) {
+            postNativeMouseButton(4, (buttonState and MotionEvent.BUTTON_FORWARD) != 0)
+        }
         lastMouseButtonsMask = buttonState
+    }
+
+    private fun isMouseRightClickBackKey(event: KeyEvent): Boolean {
+        if (event.keyCode != KeyEvent.KEYCODE_BACK) return false
+        if (event.scanCode == 273) return true // Linux BTN_RIGHT (0x111)
+        val src = event.source
+        if ((src and InputDevice.SOURCE_MOUSE) == InputDevice.SOURCE_MOUSE ||
+            (src and InputDevice.SOURCE_MOUSE_RELATIVE) == InputDevice.SOURCE_MOUSE_RELATIVE
+        ) {
+            return true
+        }
+        val dev = event.device
+        if (dev != null && !dev.isVirtual && event.scanCode != 158) {
+            val devSrc = dev.sources
+            val isMouseDev = (devSrc and InputDevice.SOURCE_MOUSE) == InputDevice.SOURCE_MOUSE ||
+                (devSrc and InputDevice.SOURCE_MOUSE_RELATIVE) == InputDevice.SOURCE_MOUSE_RELATIVE
+            val isTouchDev = (devSrc and InputDevice.SOURCE_TOUCHSCREEN) == InputDevice.SOURCE_TOUCHSCREEN
+            if (isMouseDev && !isTouchDev) {
+                return true
+            }
+        }
+        return false
     }
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
@@ -3136,7 +3200,14 @@ class HorizonGameActivity : NativeActivity() {
                     lastUncapturedMouseX = event.rawX
                     lastUncapturedMouseY = event.rawY
                 }
-                val mask = if (event.buttonState != 0) event.buttonState else (lastMouseButtonsMask or MotionEvent.BUTTON_PRIMARY)
+                val mask = when {
+                    event.buttonState != 0 -> event.buttonState
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && event.actionButton != 0 ->
+                        lastMouseButtonsMask or event.actionButton
+                    Build.VERSION.SDK_INT < Build.VERSION_CODES.M ->
+                        lastMouseButtonsMask or MotionEvent.BUTTON_PRIMARY
+                    else -> lastMouseButtonsMask
+                }
                 syncMouseButtonChanges(mask)
                 return true
             }
@@ -3318,6 +3389,30 @@ class HorizonGameActivity : NativeActivity() {
                 if (HardwareInputDetector.isGamepadKeyEvent(event) && gamepadProcessor?.handleKeyEvent(event) == true) {
                     return true
                 }
+                if (isMouseRightClickBackKey(event)) {
+                    if (!hardwareMouseConnected) {
+                        hardwareMouseConnected = true
+                        HorizonNativeBridge.setHardwareMouseConnected(true)
+                    }
+                    lastHardwareRightClickUptimeMs = SystemClock.uptimeMillis()
+                    if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                        if ((lastMouseButtonsMask and MotionEvent.BUTTON_SECONDARY) == 0 && !mouseRightClickFromBackKeyDown) {
+                            mouseRightClickFromBackKeyDown = true
+                            postNativeMouseButton(1, true)
+                        }
+                    } else if (event.action == KeyEvent.ACTION_UP) {
+                        if (mouseRightClickFromBackKeyDown) {
+                            mouseRightClickFromBackKeyDown = false
+                            if ((lastMouseButtonsMask and MotionEvent.BUTTON_SECONDARY) == 0) {
+                                postNativeMouseButton(1, false)
+                            }
+                        }
+                    }
+                    return true
+                }
+                if (hardwareMouseConnected && (SystemClock.uptimeMillis() - lastHardwareRightClickUptimeMs) < 200L) {
+                    return true
+                }
                 if (event.action == KeyEvent.ACTION_UP) {
                     handleBackNavigation()
                 }
@@ -3481,7 +3576,16 @@ class HorizonGameActivity : NativeActivity() {
     }
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean {
-        if (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_ESCAPE) {
+        if (keyCode == KeyEvent.KEYCODE_BACK) {
+            if ((event != null && isMouseRightClickBackKey(event)) ||
+                (hardwareMouseConnected && (SystemClock.uptimeMillis() - lastHardwareRightClickUptimeMs) < 200L)
+            ) {
+                return true
+            }
+            handleBackNavigation()
+            return true
+        }
+        if (keyCode == KeyEvent.KEYCODE_ESCAPE) {
             handleBackNavigation()
             return true
         }
@@ -3495,6 +3599,9 @@ class HorizonGameActivity : NativeActivity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
+        if (hardwareMouseConnected && (SystemClock.uptimeMillis() - lastHardwareRightClickUptimeMs) < 200L) {
+            return
+        }
         handleBackNavigation()
     }
 
