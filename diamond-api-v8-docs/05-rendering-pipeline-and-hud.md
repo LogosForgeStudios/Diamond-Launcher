@@ -47,3 +47,28 @@ Diamond Launcher targets mobile Tile-Based Deferred Rendering (TBDR) GPUs (such 
 3. **Minimize Render Pass Splits & Load/Store Traffic:** Merge fullscreen composite passes where possible instead of chaining 6+ separate ping-pong render passes. Use `LoadOp::DontCare` / `StoreOp::DontCare` on transient depth/color targets whenever their contents do not need to survive the pass.
 4. **Avoid Full-Resolution Heavy Raymarches:** Scale volumetric/SSR/bloom targets to half or quarter resolution relative to `resolution_scale` (Diamond defaults to **80% resolution scale** across tiers for consistent 60 FPS even with heavy shaders).
 5. **Zero Per-Frame Allocations in Pass Hooks:** Reuse static scratch buffers in guest WASM memory for `gfx_read_frame_uniforms` and `submit_world_quads` so pass hooks stay well under 0.1 ms per frame.
+
+## First-Person Hand & Animation API
+
+First-person hand poses set in `dmod_camera` (or `dmod_tick`) are applied directly inside Horizon's first-person hand renderer (`hand_geometry`), composing cleanly with native `.hmod` hooks.
+
+### Pose & Override Functions
+- `set_hand_pose(hand, dx, dy, dz, rx, ry, rz, scale)` — transforms the entire hand (`0` = main hand, `1` = offhand). Translation is in blocks, rotation `(rx, ry, rz)` is in degrees, and `scale` is clamped to `0.01..=100.0`.
+- `set_arm_pose(hand, dx, dy, dz, rx, ry, rz, scale)` — additional transform applied only to the first-person arm mesh (bare arm, forced offhand arm, or map arms).
+- `set_item_pose(hand, dx, dy, dz, rx, ry, rz, scale)` — additional transform applied only to the held item mesh.
+- `set_hand_override(hand, flags)` — bitmask controlling vanilla first-person animation behavior:
+  - `1 << 0` (`HAND_OVERRIDE_SUPPRESS_SWING`): suppresses vanilla swing arc.
+  - `1 << 1` (`HAND_OVERRIDE_SUPPRESS_EQUIP`): suppresses vanilla equip dip/bob.
+  - `1 << 2` (`HAND_OVERRIDE_SUPPRESS_USE`): suppresses vanilla eat/drink/bow/crossbow/trident/brush/spear/block pose.
+  - `1 << 3` (`HAND_OVERRIDE_SUPPRESS_SWAY`): suppresses vanilla camera-lag hand sway.
+  - `1 << 4` (`HAND_OVERRIDE_FORCE_OFFHAND_ARM`): renders the empty offhand arm even when no offhand item is equipped (useful for two-handed animations).
+  - `1 << 5` (`HAND_OVERRIDE_HIDE_HAND`): hides the hand completely.
+- `reset_hand_pose(hand)` — resets custom hand/arm/item poses and overrides (`0` = main, `1` = off, `-1` = both).
+
+### Gameplay & Touch-Safe State Getters
+All getters reflect live `Game` state on both desktop and Android touch controls:
+- `is_attack_held() -> i32`, `is_use_held() -> i32`
+- `is_using_item() -> i32`, `get_use_item_ticks() -> i32`, `get_use_item_remaining_ticks() -> i32`, `get_used_hand() -> i32`
+- `is_blocking() -> i32`, `get_swing_progress(hand) -> f32`, `get_attack_strength() -> f32`
+- `get_offhand_item_name(out_ptr, out_max) -> i32`, `get_offhand_item_count() -> i32`
+- `is_crossbow_charged(hand) -> i32`, `is_fishing_rod_cast() -> i32`, `is_main_hand_left() -> i32`
