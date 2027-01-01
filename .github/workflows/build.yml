@@ -158,16 +158,23 @@ jobs:
           MICROSOFT_CLIENT_ID: ${{ secrets.MICROSOFT_CLIENT_ID }}
           MICROSOFT_AZURE_APP_APPROVED: ${{ secrets.MICROSOFT_AZURE_APP_APPROVED }}
           INPUT_RELEASE_TAG: ${{ github.event.inputs.release_tag }}
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
         run: |
           export JAVA_HOME="${JAVA_HOME_21_X64}"
           export PATH="${JAVA_HOME}/bin:${PATH}"
           GRADLE_VER_ARGS=""
+          COMMIT_TAG=""
+          if [[ "${COMMIT_MSG}" =~ ^release:[[:space:]]*(v[0-9]+(\.[0-9]+)+) ]]; then
+            COMMIT_TAG="${BASH_REMATCH[1]}"
+          fi
           if [ -n "${INPUT_RELEASE_TAG}" ]; then
             CLEAN_VER="${INPUT_RELEASE_TAG#v}"
             CLEAN_VER="${CLEAN_VER#V}"
             GRADLE_VER_ARGS="-PappVersionName=${CLEAN_VER}"
           elif [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             GRADLE_VER_ARGS="-PappVersionName=${GITHUB_REF_NAME#v}"
+          elif [ -n "${COMMIT_TAG}" ]; then
+            GRADLE_VER_ARGS="-PappVersionName=${COMMIT_TAG#v}"
           fi
           ./gradlew assembleRelease -PenableAbiSplits=true ${GRADLE_VER_ARGS} --no-daemon --console=plain --stacktrace -Dorg.gradle.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=1g -XX:+UseParallelGC -Dfile.encoding=UTF-8"
           ls -lh app/build/outputs/apk/release/
@@ -176,14 +183,21 @@ jobs:
         id: prep-assets
         env:
           INPUT_RELEASE_TAG: ${{ github.event.inputs.release_tag }}
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
         run: |
           mkdir -p release_assets
+          COMMIT_TAG=""
+          if [[ "${COMMIT_MSG}" =~ ^release:[[:space:]]*(v[0-9]+(\.[0-9]+)+) ]]; then
+            COMMIT_TAG="${BASH_REMATCH[1]}"
+          fi
           if [ -n "${INPUT_RELEASE_TAG}" ]; then
             VER_TAG="${INPUT_RELEASE_TAG}"
           elif [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             VER_TAG="${GITHUB_REF_NAME}"
+          elif [ -n "${COMMIT_TAG}" ]; then
+            VER_TAG="${COMMIT_TAG}"
           else
-            VER_TAG="v1.0.0.220-${GITHUB_SHA::7}"
+            VER_TAG="v1.0.0.221-${GITHUB_SHA::7}"
           fi
           echo "ver_tag=${VER_TAG}" >> "$GITHUB_OUTPUT"
 
@@ -259,7 +273,7 @@ jobs:
     name: Publish Signed GitHub Release (Tags Only)
     needs: build
     runs-on: ubuntu-latest
-    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && github.event.inputs.release_tag != '')
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && github.event.inputs.release_tag != '') || startsWith(github.event.head_commit.message, 'release: v')
     permissions:
       contents: write
 
@@ -278,9 +292,18 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           INPUT_RELEASE_TAG: ${{ github.event.inputs.release_tag }}
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
         run: |
+          COMMIT_TAG=""
+          if [[ "${COMMIT_MSG}" =~ ^release:[[:space:]]*(v[0-9]+(\.[0-9]+)+) ]]; then
+            COMMIT_TAG="${BASH_REMATCH[1]}"
+          fi
           if [ -n "${INPUT_RELEASE_TAG}" ]; then
             TAG="${INPUT_RELEASE_TAG}"
+          elif [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG="${GITHUB_REF_NAME}"
+          elif [ -n "${COMMIT_TAG}" ]; then
+            TAG="${COMMIT_TAG}"
           else
             TAG="${GITHUB_REF_NAME}"
           fi
