@@ -22,8 +22,8 @@ android {
         applicationId = "com.logosforgestudios.diamond"
         minSdk = 26
         targetSdk = 36
-        versionCode = 104
-        versionName = "1.0.0.210"
+        versionCode = (project.findProperty("appVersionCode")?.toString()?.toIntOrNull() ?: 105)
+        versionName = (project.findProperty("appVersionName")?.toString()?.trim()?.takeIf { it.isNotBlank() } ?: "1.0.0.220")
         buildConfigField("String", "MICROSOFT_CLIENT_ID", "\"${microsoftClientId.replace("\"", "")}\"")
         buildConfigField("boolean", "MICROSOFT_AZURE_APP_APPROVED", microsoftAzureAppApproved.toString())
 
