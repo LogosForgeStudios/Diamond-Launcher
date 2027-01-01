@@ -702,6 +702,20 @@ pub struct DmodHostState {
     pub targeted_fluid_state: String,
     pub held_item_name: String,
     pub held_item_count: i32,
+    pub offhand_item_name: String,
+    pub offhand_item_count: i32,
+    pub attack_held: bool,
+    pub use_held: bool,
+    pub using_item: bool,
+    pub use_item_ticks: i32,
+    pub use_item_remaining_ticks: i32,
+    pub used_hand: i32,
+    pub blocking: bool,
+    pub swing_progress: [f32; 2],
+    pub attack_strength: f32,
+    pub crossbow_charged: [bool; 2],
+    pub fishing_rod_cast: bool,
+    pub main_hand_left: bool,
     pub biome_name: String,
     pub sky_light: i32,
     pub block_light: i32,
@@ -911,6 +925,20 @@ impl Default for DmodHostState {
             targeted_fluid_state: String::new(),
             held_item_name: String::new(),
             held_item_count: 0,
+            offhand_item_name: String::new(),
+            offhand_item_count: 0,
+            attack_held: false,
+            use_held: false,
+            using_item: false,
+            use_item_ticks: 0,
+            use_item_remaining_ticks: 0,
+            used_hand: -1,
+            blocking: false,
+            swing_progress: [0.0; 2],
+            attack_strength: 1.0,
+            crossbow_charged: [false; 2],
+            fishing_rod_cast: false,
+            main_hand_left: false,
             biome_name: String::from("minecraft:plains"),
             sky_light: 15,
             block_light: 0,
@@ -1023,6 +1051,34 @@ pub struct DmodInstance {
     pub trap_count: u32,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct DmodHandVisuals {
+    pub hand_poses: [Option<[f32; 7]>; 2],
+    pub arm_poses: [Option<[f32; 7]>; 2],
+    pub item_poses: [Option<[f32; 7]>; 2],
+    pub overrides: [i32; 2],
+}
+
+fn compose_hand_pose(acc: &mut Option<[f32; 7]>, next: [f32; 7]) {
+    if !next.iter().all(|v| v.is_finite()) {
+        return;
+    }
+    let scale = if next[6] > 0.0 { next[6] } else { 1.0 };
+    let clean = [next[0], next[1], next[2], next[3], next[4], next[5], scale];
+    match acc {
+        Some(cur) => {
+            cur[0] += clean[0];
+            cur[1] += clean[1];
+            cur[2] += clean[2];
+            cur[3] += clean[3];
+            cur[4] += clean[4];
+            cur[5] += clean[5];
+            cur[6] *= clean[6];
+        }
+        None => *acc = Some(clean),
+    }
+}
+
 pub struct DmodManager {
     pub game_dir: PathBuf,
     pub shared_registries: std::sync::Arc<std::sync::Mutex<super::dmod_registries::SharedRegistryHub>>,
@@ -1047,6 +1103,7 @@ pub struct DmodManager {
     pub vignette: [f32; 4],
     pub fullbright_override: bool,
     pub gamma_override: Option<f32>,
+    pub hand_visuals: DmodHandVisuals,
     pub last_container_hash: u64,
 }
 
@@ -3333,6 +3390,111 @@ fn add_host_funcs(
         module_name,
         "get_held_item_count",
         |caller: Caller<'_, DmodHostState>| -> i32 { caller.data().held_item_count },
+    )?;
+
+    linker.func_wrap(
+        module_name,
+        "get_offhand_item_name",
+        |mut caller: Caller<'_, DmodHostState>, out_ptr: i32, out_max: i32| -> i32 {
+            let name = caller.data().offhand_item_name.clone();
+            if let Some(Extern::Memory(mem)) = caller.get_export("memory") {
+                let bytes = name.as_bytes();
+                let write_len = bytes.len().min(out_max.max(0) as usize);
+                let _ = mem.write(&mut caller, out_ptr as usize, &bytes[..write_len]);
+                return write_len as i32;
+            }
+            0
+        },
+    )?;
+
+    linker.func_wrap(
+        module_name,
+        "get_offhand_item_count",
+        |caller: Caller<'_, DmodHostState>| -> i32 { caller.data().offhand_item_count },
+    )?;
+
+    linker.func_wrap(
+        module_name,
+        "is_attack_held",
+        |caller: Caller<'_, DmodHostState>| -> i32 { i32::from(caller.data().attack_held) },
+    )?;
+
+    linker.func_wrap(
+        module_name,
+        "is_use_held",
+        |caller: Caller<'_, DmodHostState>| -> i32 { i32::from(caller.data().use_held) },
+    )?;
+
+    linker.func_wrap(
+        module_name,
+        "is_using_item",
+        |caller: Caller<'_, DmodHostState>| -> i32 { i32::from(caller.data().using_item) },
+    )?;
+
+    linker.func_wrap(
+        module_name,
+        "get_use_item_ticks",
+        |caller: Caller<'_, DmodHostState>| -> i32 { caller.data().use_item_ticks },
+    )?;
+
+    linker.func_wrap(
+        module_name,
+        "get_use_item_remaining_ticks",
+        |caller: Caller<'_, DmodHostState>| -> i32 { caller.data().use_item_remaining_ticks },
+    )?;
+
+    linker.func_wrap(
+        module_name,
+        "get_used_hand",
+        |caller: Caller<'_, DmodHostState>| -> i32 { caller.data().used_hand },
+    )?;
+
+    linker.func_wrap(
+        module_name,
+        "is_blocking",
+        |caller: Caller<'_, DmodHostState>| -> i32 { i32::from(caller.data().blocking) },
+    )?;
+
+    linker.func_wrap(
+        module_name,
+        "get_swing_progress",
+        |caller: Caller<'_, DmodHostState>, hand: i32| -> f32 {
+            match hand {
+                0 => caller.data().swing_progress[0],
+                1 => caller.data().swing_progress[1],
+                _ => 0.0,
+            }
+        },
+    )?;
+
+    linker.func_wrap(
+        module_name,
+        "get_attack_strength",
+        |caller: Caller<'_, DmodHostState>| -> f32 { caller.data().attack_strength },
+    )?;
+
+    linker.func_wrap(
+        module_name,
+        "is_crossbow_charged",
+        |caller: Caller<'_, DmodHostState>, hand: i32| -> i32 {
+            match hand {
+                0 => i32::from(caller.data().crossbow_charged[0]),
+                1 => i32::from(caller.data().crossbow_charged[1]),
+                _ => 0,
+            }
+        },
+    )?;
+
+    linker.func_wrap(
+        module_name,
+        "is_fishing_rod_cast",
+        |caller: Caller<'_, DmodHostState>| -> i32 { i32::from(caller.data().fishing_rod_cast) },
+    )?;
+
+    linker.func_wrap(
+        module_name,
+        "is_main_hand_left",
+        |caller: Caller<'_, DmodHostState>| -> i32 { i32::from(caller.data().main_hand_left) },
     )?;
 
     linker.func_wrap(
@@ -6206,6 +6368,7 @@ impl DmodManager {
             vignette: [0.0; 4],
             fullbright_override: false,
             gamma_override: None,
+            hand_visuals: DmodHandVisuals::default(),
             last_container_hash: 0,
         };
         manager.reload();
@@ -6363,6 +6526,7 @@ impl DmodManager {
         self.vignette = [0.0; 4];
         self.fullbright_override = false;
         self.gamma_override = None;
+        self.hand_visuals = DmodHandVisuals::default();
 
         self.game_dir = resolve_effective_game_dir(&self.game_dir);
         let candidate_dirs = isolated_mod_dirs(&self.game_dir);
@@ -7389,6 +7553,7 @@ impl DmodManager {
         self.vignette = [0.0; 4];
         self.fullbright_override = false;
         self.gamma_override = None;
+        self.hand_visuals = DmodHandVisuals::default();
 
         let load_errors = &mut self.load_errors;
         for inst in &mut self.instances {
@@ -7476,6 +7641,21 @@ impl DmodManager {
             }
             if (data.gamma - 1.0).abs() > 0.01 {
                 self.gamma_override = Some(data.gamma);
+            }
+            for hand_idx in 0..2usize {
+                let key = hand_idx as i32;
+                if let Some(&pose) = data.parity.hand_poses.get(&key) {
+                    compose_hand_pose(&mut self.hand_visuals.hand_poses[hand_idx], pose);
+                }
+                if let Some(&pose) = data.parity.arm_poses.get(&key) {
+                    compose_hand_pose(&mut self.hand_visuals.arm_poses[hand_idx], pose);
+                }
+                if let Some(&pose) = data.parity.item_poses.get(&key) {
+                    compose_hand_pose(&mut self.hand_visuals.item_poses[hand_idx], pose);
+                }
+                if let Some(&flags) = data.parity.hand_overrides.get(&key) {
+                    self.hand_visuals.overrides[hand_idx] |= flags;
+                }
             }
         }
     }
@@ -8995,6 +9175,47 @@ impl DmodManager {
 
     pub fn gamma_override(&self) -> Option<f32> {
         self.gamma_override
+    }
+
+    pub fn hand_visuals(&self) -> DmodHandVisuals {
+        self.hand_visuals
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn update_hand_snapshot(
+        &mut self,
+        offhand_item_name: String,
+        offhand_item_count: i32,
+        attack_held: bool,
+        use_held: bool,
+        using_item: bool,
+        use_item_ticks: i32,
+        use_item_remaining_ticks: i32,
+        used_hand: i32,
+        blocking: bool,
+        swing_progress: [f32; 2],
+        attack_strength: f32,
+        crossbow_charged: [bool; 2],
+        fishing_rod_cast: bool,
+        main_hand_left: bool,
+    ) {
+        for inst in &mut self.instances {
+            let d = inst.store.data_mut();
+            d.offhand_item_name = offhand_item_name.clone();
+            d.offhand_item_count = offhand_item_count;
+            d.attack_held = attack_held;
+            d.use_held = use_held;
+            d.using_item = using_item;
+            d.use_item_ticks = use_item_ticks;
+            d.use_item_remaining_ticks = use_item_remaining_ticks;
+            d.used_hand = used_hand;
+            d.blocking = blocking;
+            d.swing_progress = swing_progress;
+            d.attack_strength = attack_strength;
+            d.crossbow_charged = crossbow_charged;
+            d.fishing_rod_cast = fishing_rod_cast;
+            d.main_hand_left = main_hand_left;
+        }
     }
 
     pub fn installed_mods(&self) -> &[DmodManifest] {
