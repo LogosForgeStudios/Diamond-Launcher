@@ -75,7 +75,9 @@ pub(super) fn set_up_surface(
     // Modern Valhall Mali GPUs (e.g. Mali-G57/G68/G77/G78/G710/Immortalis) support
     // Mailbox cleanly without stalling.
     let mut caps = caps;
-    if super::flat::is_broken_mali_vulkan(&adapter.get_info()) {
+    if crate::graphics::device_safe_mode()
+        || super::flat::is_broken_mali_vulkan(&adapter.get_info())
+    {
         caps.present_modes
             .retain(|mode| *mode != wgpu::PresentMode::Mailbox);
     }
@@ -217,6 +219,19 @@ pub(super) async fn open_adapter(
         features.remove(
             wgpu::Features::MAPPABLE_PRIMARY_BUFFERS
                 | wgpu::Features::MULTI_DRAW_INDIRECT_COUNT,
+        );
+    }
+    if crate::graphics::device_safe_mode() {
+        features.remove(
+            wgpu::Features::TIMESTAMP_QUERY
+                | wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS
+                | wgpu::Features::TIMESTAMP_QUERY_INSIDE_PASSES
+                | wgpu::Features::PIPELINE_STATISTICS_QUERY
+                | wgpu::Features::MAPPABLE_PRIMARY_BUFFERS
+                | wgpu::Features::MULTI_DRAW_INDIRECT_COUNT
+                | wgpu::Features::SHADER_EARLY_DEPTH_TEST
+                | wgpu::Features::SUBGROUP
+                | wgpu::Features::TEXTURE_ATOMIC,
         );
     }
     if cfg!(target_os = "android") || is_powervr {

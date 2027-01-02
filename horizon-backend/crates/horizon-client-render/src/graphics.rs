@@ -694,6 +694,18 @@ pub fn lose_gpu_culling() {
 pub fn gpu_culling_lost() -> bool {
     GPU_CULLING_LOST.load(std::sync::atomic::Ordering::Relaxed)
 }
+/// Set once the graphics device was lost (`recover_device`): subsequent renderers
+/// disable optional driver-sensitive GPU paths (flat compute draws, indirect multi-draw,
+/// GPU occlusion culling, GPU timers, HDR output, and Mailbox) so recovery succeeds
+/// instead of repeating the same device loss on mobile Vulkan drivers.
+static DEVICE_SAFE_MODE: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+pub fn enter_device_safe_mode() {
+    DEVICE_SAFE_MODE.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+pub fn device_safe_mode() -> bool {
+    DEVICE_SAFE_MODE.load(std::sync::atomic::Ordering::Relaxed)
+}
 
 /// Legacy constant retained for API compatibility; LOD distance is no longer
 /// silently capped by GPU tier.

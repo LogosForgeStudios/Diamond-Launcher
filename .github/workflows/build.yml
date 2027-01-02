@@ -197,7 +197,7 @@ jobs:
           elif [ -n "${COMMIT_TAG}" ]; then
             VER_TAG="${COMMIT_TAG}"
           else
-            VER_TAG="v1.0.0.221-${GITHUB_SHA::7}"
+            VER_TAG="v1.0.0.230-${GITHUB_SHA::7}"
           fi
           echo "ver_tag=${VER_TAG}" >> "$GITHUB_OUTPUT"
 

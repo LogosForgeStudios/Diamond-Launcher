@@ -3059,7 +3059,11 @@ impl Renderer {
         let kept = reuse.on(&device);
         let pipelines_step = crate::spans::startup::step("renderer.pipelines_textures");
         let terrain_step = crate::spans::startup::step("renderer.terrain_pipelines");
-        let gpu_timer = timing::GpuTimer::new(&device, &queue);
+        let gpu_timer = if crate::graphics::device_safe_mode() {
+            None
+        } else {
+            timing::GpuTimer::new(&device, &queue)
+        };
         let terrain_wgsl = terrain_shader_for(&adapter.get_info(), &device.limits());
         let shader = kept.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("Horizon terrain"),
@@ -5142,9 +5146,10 @@ impl Renderer {
                 )
             });
         let adapter_info_init = adapter.get_info();
-        let multi_draw = device
-            .features()
-            .contains(wgpu::Features::INDIRECT_FIRST_INSTANCE)
+        let multi_draw = !crate::graphics::device_safe_mode()
+            && device
+                .features()
+                .contains(wgpu::Features::INDIRECT_FIRST_INSTANCE)
             && indirect_execution
             && !flat::is_broken_mali_vulkan(&adapter_info_init)
             && !is_powervr_adapter(&adapter_info_init);
@@ -5206,6 +5211,7 @@ impl Renderer {
         let cull_env = std::env::var("HORIZON_GPU_CULL");
         let adapter_info = adapter.get_info();
         let cull = cull::Cull::supported(&adapter, &device)
+            .filter(|_| !crate::graphics::device_safe_mode())
             .filter(|_| occlusion_culling_requested(&adapter_info, cull_env.as_deref().ok()))
             .map(|depth_test| match cull_env.as_deref() {
                 Ok("shader") => cull::DepthTest::InShader,
@@ -5882,10 +5888,14 @@ impl Renderer {
             P::Mailbox => Some(PresentMode::Mailbox),
             P::Immediate => Some(PresentMode::Immediate),
         };
-        let mode = match chosen_present_mode(&supported, vsync, setting) {
-            Some(PresentMode::Mailbox) => wgpu::PresentMode::Mailbox,
-            Some(PresentMode::Immediate) => wgpu::PresentMode::Immediate,
-            _ => wgpu::PresentMode::Fifo,
+        let mode = if crate::graphics::device_safe_mode() {
+            wgpu::PresentMode::Fifo
+        } else {
+            match chosen_present_mode(&supported, vsync, setting) {
+                Some(PresentMode::Mailbox) => wgpu::PresentMode::Mailbox,
+                Some(PresentMode::Immediate) => wgpu::PresentMode::Immediate,
+                _ => wgpu::PresentMode::Fifo,
+            }
         };
         let target_latency = if cfg!(target_os = "android") {
             2

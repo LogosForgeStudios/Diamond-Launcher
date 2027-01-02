@@ -1201,24 +1201,36 @@ impl Streaming {
         self.lit.insert(key);
         self.generated_total += 1;
         let sections = world.layout().sections();
-        let mut non_empty = SectionMask::EMPTY;
-        if let Some(inserted) = world.chunks.get(&key) {
-            for s in 0..sections {
-                if inserted.sections.get(s).is_some_and(|sec| sec.blocks.uniform() != Some(0)) {
-                    non_empty.insert(s);
+        // Dirty every section of the new column (including empty air sections) so
+        // `Renderer::lod_detail_columns` marks the column complete and cuts out
+        // near chunks from far LOD tiles (preventing full-cell LOD blocks from
+        // drawing over nearby slabs, fences, and stairs).
+        world
+            .dirty_sections
+            .insert_column_mask(key, SectionMask::below(sections));
+        // For neighboring columns, only dirty their own non-empty sections so
+        // chunk-border faces and corner smooth lighting update without remeshing
+        // empty air sections on neighbors.
+        for dz in -1..=1 {
+            for dx in -1..=1 {
+                if dx == 0 && dz == 0 {
+                    continue;
                 }
-            }
-        } else {
-            non_empty = SectionMask::below(sections);
-        }
-        // Only dirty non-empty sections on the new column and its 4 orthogonal neighbors
-        // (skipping completely empty air sections and diagonal corners that share no block face).
-        if !non_empty.is_empty() {
-            world.dirty_sections.insert_column_mask(key, non_empty);
-            for (dx, dz) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
                 let n = (key.0 + dx, key.1 + dz);
-                if world.chunks.contains_key(&n) {
-                    world.dirty_sections.insert_column_mask(n, non_empty);
+                if let Some(neighbor) = world.chunks.get(&n) {
+                    let mut n_non_empty = SectionMask::EMPTY;
+                    for s in 0..sections {
+                        if neighbor
+                            .sections
+                            .get(s)
+                            .is_some_and(|sec| sec.blocks.uniform() != Some(0))
+                        {
+                            n_non_empty.insert(s);
+                        }
+                    }
+                    if !n_non_empty.is_empty() {
+                        world.dirty_sections.insert_column_mask(n, n_non_empty);
+                    }
                 }
             }
         }

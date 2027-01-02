@@ -8781,14 +8781,15 @@ impl Game<'_> {
             .renderer
             .take()
             .ok_or("no renderer for graphics recovery")?;
-        // A GPU-culled frame may be what lost it: the renderers after this one don't
-        // offer GPU culling, until Horizon restarts (`graphics::lose_gpu_culling`).
-        if old.gpu_frame() {
-            log::warn!(
-                "Horizon: GPU culling off until the next start: the graphics device was lost in one of its frames"
-            );
-            horizon_client::graphics::lose_gpu_culling();
-        }
+        // Any device loss triggers graphics safe mode for subsequent renderers until
+        // Horizon restarts, disabling optional driver-sensitive Vulkan paths (flat
+        // draws, multi-draw indirect, occlusion culling, GPU culling, GPU timer, HDR,
+        // and Mailbox) so recovery does not immediately hit the same driver fault.
+        log::warn!(
+            "Horizon: entering graphics safe mode after device loss (disabling flat draws, multi-draw, occlusion culling, GPU culling, GPU timer, HDR, and Mailbox)"
+        );
+        horizon_client::graphics::enter_device_safe_mode();
+        horizon_client::graphics::lose_gpu_culling();
         let (screenshot, screenshot_result) = (old.screenshot.take(), old.screenshot_result.take());
         let display = old.display_reading();
         drop(old);

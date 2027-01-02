@@ -180,7 +180,10 @@ pub const MIN_SECTIONS: usize = 1600;
 /// `HORIZON_FLAT_DRAWS=1` draws every frame flat, `0` none.
 pub fn wanted(adapter: &wgpu::Adapter, device: &wgpu::Device) -> bool {
     let info = adapter.get_info();
-    if is_broken_mali_vulkan(&info) || super::is_powervr_adapter(&info) {
+    if crate::graphics::device_safe_mode()
+        || is_broken_mali_vulkan(&info)
+        || super::is_powervr_adapter(&info)
+    {
         return false;
     }
     std::env::var("HORIZON_FLAT_DRAWS").as_deref() != Ok("0") && supported(adapter, device)
@@ -191,7 +194,10 @@ pub fn wanted(adapter: &wgpu::Adapter, device: &wgpu::Device) -> bool {
 /// driver, on Qualcomm's Adreno under DirectX 12, or with `HORIZON_FLAT_DRAWS=1`.
 /// Elsewhere per-section draws stay.
 pub fn for_vanilla(info: &wgpu::AdapterInfo) -> bool {
-    if is_broken_mali_vulkan(info) || super::is_powervr_adapter(info) {
+    if crate::graphics::device_safe_mode()
+        || is_broken_mali_vulkan(info)
+        || super::is_powervr_adapter(info)
+    {
         return false;
     }
     std::env::var("HORIZON_FLAT_DRAWS").as_deref() == Ok("1")
