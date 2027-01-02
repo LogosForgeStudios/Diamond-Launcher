@@ -3,6 +3,14 @@ pub const API_VERSION_STR: &str = "1.0.1.00";
 pub const CURRENT_API_VERSION_STR: &str = "1.0.1.00";
 pub const CURRENT_API_VERSION_CODE: u32 = 100101;
 pub const TARGET_MC_VERSION: &str = "26.4.1";
+
+/// Bitmask flags for `set_hand_override(hand, flags)` controlling vanilla first-person hand behavior.
+pub const HAND_OVERRIDE_SUPPRESS_SWING: i32 = 1 << 0;
+pub const HAND_OVERRIDE_SUPPRESS_EQUIP: i32 = 1 << 1;
+pub const HAND_OVERRIDE_SUPPRESS_USE: i32 = 1 << 2;
+pub const HAND_OVERRIDE_SUPPRESS_SWAY: i32 = 1 << 3;
+pub const HAND_OVERRIDE_FORCE_OFFHAND_ARM: i32 = 1 << 4;
+pub const HAND_OVERRIDE_HIDE_HAND: i32 = 1 << 5;
 pub const TARGET_HORIZON_VERSION: &str = "26.4.1";
 
 pub const KNOWN_HOST_MODULES: &[&str] = &["env", "diamond"];
@@ -76,6 +84,7 @@ pub const KNOWN_HOST_FUNCTIONS: &[&str] = &[
     "get_api_capabilities_mask",
     "get_api_version",
     "get_api_version_str",
+    "get_attack_strength",
     "get_biome_name",
     "get_biome_temperature",
     "get_block_at",
@@ -153,6 +162,8 @@ pub const KNOWN_HOST_FUNCTIONS: &[&str] = &[
     "get_nearby_entity_ids",
     "get_nearby_player_ids",
     "get_nearest_entity",
+    "get_offhand_item_count",
+    "get_offhand_item_name",
     "get_open_container_type",
     "get_player_absorption",
     "get_player_air",
@@ -201,20 +212,21 @@ pub const KNOWN_HOST_FUNCTIONS: &[&str] = &[
     "get_subvoxel_grid",
     "get_subvoxel_hit_info",
     "get_subvoxel_mesh_quad_count",
+    "get_swing_progress",
     "get_tab_player_count",
     "get_tab_player_info_json",
     "get_targeted_block_face",
     "get_targeted_block_id",
     "get_targeted_block_name",
+    "get_targeted_block_state",
     "get_targeted_block_x",
     "get_targeted_block_y",
     "get_targeted_block_z",
+    "get_targeted_entity_custom_name",
     "get_targeted_entity_health",
     "get_targeted_entity_id",
-    "get_targeted_entity_name",
-    "get_targeted_block_state",
-    "get_targeted_entity_custom_name",
     "get_targeted_entity_max_health",
+    "get_targeted_entity_name",
     "get_targeted_fluid_name",
     "get_targeted_fluid_state",
     "get_targeted_fluid_x",
@@ -223,6 +235,9 @@ pub const KNOWN_HOST_FUNCTIONS: &[&str] = &[
     "get_thermal_headroom",
     "get_tick_count",
     "get_time_ms",
+    "get_use_item_remaining_ticks",
+    "get_use_item_ticks",
+    "get_used_hand",
     "get_window_size",
     "get_world_time",
     "gfx_get_capabilities",
@@ -262,18 +277,23 @@ pub const KNOWN_HOST_FUNCTIONS: &[&str] = &[
     "hud_texture_uv",
     "invoke_mod_entrypoint",
     "is_alt_down",
+    "is_attack_held",
+    "is_blocking",
     "is_burning",
     "is_chunk_loaded",
+    "is_crossbow_charged",
     "is_ctrl_down",
     "is_custom_menu_open",
     "is_entity_player",
     "is_event_cancelled",
+    "is_fishing_rod_cast",
     "is_gliding",
     "is_hardcore",
     "is_in_tag",
     "is_in_world",
     "is_key_down",
     "is_local_player",
+    "is_main_hand_left",
     "is_mod_loaded",
     "is_mounted_with_health",
     "is_mouse_button_down",
@@ -292,6 +312,8 @@ pub const KNOWN_HOST_FUNCTIONS: &[&str] = &[
     "is_sprinting",
     "is_swimming",
     "is_thundering",
+    "is_use_held",
+    "is_using_item",
     "json_to_nbt",
     "kv_get",
     "kv_set",
@@ -394,6 +416,7 @@ pub const KNOWN_HOST_FUNCTIONS: &[&str] = &[
     "reload_shader_pack",
     "remove_biome_feature",
     "remove_block_entity_data",
+    "reset_hand_pose",
     "reset_sky_color",
     "save_block_entities_to_disk",
     "saved_data_get",
@@ -411,6 +434,7 @@ pub const KNOWN_HOST_FUNCTIONS: &[&str] = &[
     "send_payload_to_player",
     "send_payload_to_tracking",
     "send_payload_tracking_chunk",
+    "set_arm_pose",
     "set_block_at",
     "set_block_collision_boxes",
     "set_block_entity_data",
@@ -438,7 +462,9 @@ pub const KNOWN_HOST_FUNCTIONS: &[&str] = &[
     "set_gamerule_int",
     "set_gamma",
     "set_grayscale",
+    "set_hand_override",
     "set_hand_pose",
+    "set_item_pose",
     "set_keybind",
     "set_motion_blur",
     "set_mouse_tweaks_config",
@@ -585,4 +611,51 @@ pub fn is_supported_api_version(version: &str) -> bool {
         return parsed.major() == current.major() && parsed <= current;
     }
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn known_host_functions_are_strictly_sorted_and_unique() {
+        for pair in KNOWN_HOST_FUNCTIONS.windows(2) {
+            assert!(
+                pair[0] < pair[1],
+                "KNOWN_HOST_FUNCTIONS must stay strictly sorted for binary_search: {:?} >= {:?}",
+                pair[0],
+                pair[1]
+            );
+        }
+    }
+
+    #[test]
+    fn first_person_hand_api_functions_are_registered() {
+        for name in [
+            "set_hand_pose",
+            "set_arm_pose",
+            "set_item_pose",
+            "set_hand_override",
+            "reset_hand_pose",
+            "get_offhand_item_name",
+            "get_offhand_item_count",
+            "is_attack_held",
+            "is_use_held",
+            "is_using_item",
+            "get_use_item_ticks",
+            "get_use_item_remaining_ticks",
+            "get_used_hand",
+            "is_blocking",
+            "get_swing_progress",
+            "get_attack_strength",
+            "is_crossbow_charged",
+            "is_fishing_rod_cast",
+            "is_main_hand_left",
+        ] {
+            assert!(
+                is_known_host_function(name),
+                "expected host function {name:?} to be known"
+            );
+        }
+    }
 }

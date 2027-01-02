@@ -9692,7 +9692,58 @@ impl Game<'_> {
         }
         let camera_alpha = self.clock.camera_fraction();
         if has_dmods {
-            self.dmod.camera(camera_alpha as f32);
+            let ca = camera_alpha as f32;
+            let (off_name, off_count) = self
+                .offhand
+                .as_ref()
+                .map_or((String::new(), 0), |s| (s.item.to_string(), s.count as i32));
+            let playing = self.screen == Screen::Playing;
+            let used_hand_id = match self.used_hand() {
+                Some(Hand::Main) => 0,
+                Some(Hand::Off) => 1,
+                None => -1,
+            };
+            let (using_item, use_ticks, use_remaining, blocking) = match self.using {
+                Some((slot, ticks)) => {
+                    let rem = (self.use_duration - ticks as i32).max(0);
+                    let is_shield = self
+                        .stack_in(slot)
+                        .is_some_and(|s| &*s.item == "minecraft:shield");
+                    (true, ticks as i32, rem, is_shield)
+                }
+                None => (false, 0, 0, false),
+            };
+            let swing_val = self.swing.animation(ca);
+            let swing_progress = [
+                if self.swing.attack_hand() == Hand::Main { swing_val } else { 0.0 },
+                if self.swing.attack_hand() == Hand::Off { swing_val } else { 0.0 },
+            ];
+            let main_xbow = self
+                .inventory
+                .get(self.selected)
+                .and_then(Option::as_ref)
+                .is_some_and(|s| &*s.item == "minecraft:crossbow" && s.data().is_some_and(|d| !d.charged.is_empty()));
+            let off_xbow = self
+                .offhand
+                .as_ref()
+                .is_some_and(|s| &*s.item == "minecraft:crossbow" && s.data().is_some_and(|d| !d.charged.is_empty()));
+            self.dmod.update_hand_snapshot(
+                off_name,
+                off_count,
+                self.left && playing,
+                self.right && playing,
+                using_item,
+                use_ticks,
+                use_remaining,
+                used_hand_id,
+                blocking,
+                swing_progress,
+                self.attack_strength_scale(),
+                [main_xbow, off_xbow],
+                self.cast_rod().is_some(),
+                self.settings.main_hand_left,
+            );
+            self.dmod.camera(ca);
         }
         let vanilla = self.camera_view(camera_alpha as f32);
         let view = vanilla.map(|view| {

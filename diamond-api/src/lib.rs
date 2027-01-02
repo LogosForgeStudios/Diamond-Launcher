@@ -136,6 +136,25 @@ extern "C" {
     fn get_targeted_fluid_state(out_ptr: *mut u8, out_max: i32) -> i32;
     fn get_held_item_name(out_ptr: *mut u8, out_max: i32) -> i32;
     fn get_held_item_count() -> i32;
+    fn get_offhand_item_name(out_ptr: *mut u8, out_max: i32) -> i32;
+    fn get_offhand_item_count() -> i32;
+    fn is_attack_held() -> i32;
+    fn is_use_held() -> i32;
+    fn is_using_item() -> i32;
+    fn get_use_item_ticks() -> i32;
+    fn get_use_item_remaining_ticks() -> i32;
+    fn get_used_hand() -> i32;
+    fn is_blocking() -> i32;
+    fn get_swing_progress(hand: i32) -> f32;
+    fn get_attack_strength() -> f32;
+    fn is_crossbow_charged(hand: i32) -> i32;
+    fn is_fishing_rod_cast() -> i32;
+    fn is_main_hand_left() -> i32;
+    fn set_hand_pose(hand: i32, dx: f32, dy: f32, dz: f32, rx: f32, ry: f32, rz: f32, scale: f32);
+    fn set_arm_pose(hand: i32, dx: f32, dy: f32, dz: f32, rx: f32, ry: f32, rz: f32, scale: f32);
+    fn set_item_pose(hand: i32, dx: f32, dy: f32, dz: f32, rx: f32, ry: f32, rz: f32, scale: f32);
+    fn set_hand_override(hand: i32, flags: i32);
+    fn reset_hand_pose(hand: i32);
     fn hud_item(x: f32, y: f32, scale: f32, id_ptr: *const u8, id_len: i32, count: i32);
     fn screen_register_menu_entry(
         screen_ptr: *const u8,
@@ -767,6 +786,118 @@ impl Diamond {
     }
     pub fn held_item_count() -> i32 {
         unsafe { get_held_item_count() }
+    }
+    pub fn offhand_item_name() -> String {
+        let mut buf = [0u8; 256];
+        let len = unsafe { get_offhand_item_name(buf.as_mut_ptr(), buf.len() as i32) };
+        if len > 0 {
+            String::from_utf8_lossy(&buf[..len as usize]).into_owned()
+        } else {
+            String::new()
+        }
+    }
+    pub fn offhand_item_count() -> i32 {
+        unsafe { get_offhand_item_count() }
+    }
+    /// Returns true while the player is holding attack (desktop LMB/keybind or Android touch attack).
+    pub fn is_attack_held() -> bool {
+        unsafe { is_attack_held() != 0 }
+    }
+    /// Returns true while the player is holding use (desktop RMB/keybind or Android touch use).
+    pub fn is_use_held() -> bool {
+        unsafe { is_use_held() != 0 }
+    }
+    pub fn is_using_item() -> bool {
+        unsafe { is_using_item() != 0 }
+    }
+    pub fn use_item_ticks() -> i32 {
+        unsafe { get_use_item_ticks() }
+    }
+    pub fn use_item_remaining_ticks() -> i32 {
+        unsafe { get_use_item_remaining_ticks() }
+    }
+    /// Returns `0` for main hand, `1` for offhand, or `-1` when not using an item.
+    pub fn used_hand() -> i32 {
+        unsafe { get_used_hand() }
+    }
+    pub fn is_blocking() -> bool {
+        unsafe { is_blocking() != 0 }
+    }
+    /// Interpolated swing progress (`0.0..=1.0`) for `0` (main hand) or `1` (offhand).
+    pub fn swing_progress(hand: i32) -> f32 {
+        unsafe { get_swing_progress(hand) }
+    }
+    /// Melee attack cooldown scale (`0.0..=1.0`).
+    pub fn attack_strength() -> f32 {
+        unsafe { get_attack_strength() }
+    }
+    pub fn is_crossbow_charged(hand: i32) -> bool {
+        unsafe { is_crossbow_charged(hand) != 0 }
+    }
+    pub fn is_fishing_rod_cast() -> bool {
+        unsafe { is_fishing_rod_cast() != 0 }
+    }
+    pub fn is_main_hand_left() -> bool {
+        unsafe { is_main_hand_left() != 0 }
+    }
+
+    pub const HAND_MAIN: i32 = 0;
+    pub const HAND_OFF: i32 = 1;
+    pub const HAND_BOTH: i32 = -1;
+
+    pub const HAND_OVERRIDE_SUPPRESS_SWING: i32 = 1 << 0;
+    pub const HAND_OVERRIDE_SUPPRESS_EQUIP: i32 = 1 << 1;
+    pub const HAND_OVERRIDE_SUPPRESS_USE: i32 = 1 << 2;
+    pub const HAND_OVERRIDE_SUPPRESS_SWAY: i32 = 1 << 3;
+    pub const HAND_OVERRIDE_FORCE_OFFHAND_ARM: i32 = 1 << 4;
+    pub const HAND_OVERRIDE_HIDE_HAND: i32 = 1 << 5;
+
+    /// Sets the first-person hand transform (`hand`: 0=main, 1=off; translation in blocks, rotation in degrees, uniform scale).
+    pub fn set_hand_pose(
+        hand: i32,
+        dx: f32,
+        dy: f32,
+        dz: f32,
+        rx: f32,
+        ry: f32,
+        rz: f32,
+        scale: f32,
+    ) {
+        unsafe { set_hand_pose(hand, dx, dy, dz, rx, ry, rz, scale) }
+    }
+    /// Sets an additional transform applied only to the first-person arm mesh.
+    pub fn set_arm_pose(
+        hand: i32,
+        dx: f32,
+        dy: f32,
+        dz: f32,
+        rx: f32,
+        ry: f32,
+        rz: f32,
+        scale: f32,
+    ) {
+        unsafe { set_arm_pose(hand, dx, dy, dz, rx, ry, rz, scale) }
+    }
+    /// Sets an additional transform applied only to the held item mesh.
+    pub fn set_item_pose(
+        hand: i32,
+        dx: f32,
+        dy: f32,
+        dz: f32,
+        rx: f32,
+        ry: f32,
+        rz: f32,
+        scale: f32,
+    ) {
+        unsafe { set_item_pose(hand, dx, dy, dz, rx, ry, rz, scale) }
+    }
+    /// Sets bitmask flags (`HAND_OVERRIDE_*`) suppressing vanilla first-person animations or forcing the empty offhand arm.
+    pub fn set_hand_override(hand: i32, flags: i32) {
+        unsafe { set_hand_override(hand, flags) }
+    }
+    /// Clears custom hand/arm/item poses and override flags for `0` (main), `1` (off), or `-1` (both).
+    pub fn reset_hand_pose(hand: i32) {
+        unsafe { reset_hand_pose(hand) }
     }
     pub fn hud_item(x: f32, y: f32, scale: f32, item_id: &str, count: i32) {
         unsafe { hud_item(x, y, scale, item_id.as_ptr(), item_id.len() as i32, count) }

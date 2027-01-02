@@ -217,8 +217,15 @@ impl Game<'_> {
                     .is_some_and(|s| &*s.item == "minecraft:shield"),
                 Some(Hand::Main) => false,
             };
+        let dmod_hands = self.dmod.hand_visuals();
         for (i, (hand, item)) in Hand::BOTH.into_iter().zip(items).enumerate() {
-            if !shown[i] {
+            let dmod_ov = dmod_hands.overrides[i];
+            if (dmod_ov & diamond_dmod_core::abi::HAND_OVERRIDE_HIDE_HAND) != 0 {
+                continue;
+            }
+            let force_offhand_arm = hand == Hand::Off
+                && (dmod_ov & diamond_dmod_core::abi::HAND_OVERRIDE_FORCE_OFFHAND_ARM) != 0;
+            if !shown[i] && !force_offhand_arm {
                 continue;
             }
             let scale = item.as_ref().map_or(1.0, |stack| {
@@ -227,9 +234,17 @@ impl Game<'_> {
                     .models
                     .swap_animation_scale(&horizon_client::item_render::stack_view(stack))
             });
-            let attack = attacks[i];
+            let attack = if (dmod_ov & diamond_dmod_core::abi::HAND_OVERRIDE_SUPPRESS_SWING) != 0 {
+                0.0
+            } else {
+                attacks[i]
+            };
             let inverse_height =
-                horizon_client::first_person::equip_displacement(heights[i], scale);
+                if (dmod_ov & diamond_dmod_core::abi::HAND_OVERRIDE_SUPPRESS_EQUIP) != 0 {
+                    0.0
+                } else {
+                    horizon_client::first_person::equip_displacement(heights[i], scale)
+                };
             let mut canceled = false;
             self.native_render_hand(
                 hand,
@@ -260,11 +275,22 @@ impl Game<'_> {
             );
             // No mod moved the hand (always so without one): no matrices to build.
             let pose = [x, y, z, pitch, yaw, roll, pose_scale];
-            let to_world = if pose == [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0] {
-                to_world
+            let base_to_world =
+                if (dmod_ov & diamond_dmod_core::abi::HAND_OVERRIDE_SUPPRESS_SWAY) != 0 {
+                    horizon_client::camera::view_matrix(self.view.y_rot, self.view.x_rot).inverse()
+                } else {
+                    to_world
+                };
+            let mut to_world = if pose == [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0] {
+                base_to_world
             } else {
-                to_world * native_hooks::hand_pose_matrix(pose)
+                base_to_world * native_hooks::hand_pose_matrix(pose)
             };
+            if let Some(dmod_pose) = dmod_hands.hand_poses[i] {
+                to_world *= native_hooks::hand_pose_matrix(dmod_pose);
+            }
+            let dmod_arm_mat = dmod_hands.arm_poses[i].map(native_hooks::hand_pose_matrix);
+            let dmod_item_mat = dmod_hands.item_poses[i].map(native_hooks::hand_pose_matrix);
             // The main hand on its arm, the off hand on the other one.
             let left = self.settings.main_hand_left != (hand == Hand::Off);
             // A Legacy sword held up hides the off hand's shield.
@@ -272,15 +298,17 @@ impl Game<'_> {
                 continue;
             }
             let Some(stack) = item else {
-                // renderArmWithItem: only the main hand's empty arm shows,
-                // on the main arm (the left one with the main hand set to
-                // left), and not while the player is invisible.
-                if hand == Hand::Off || self.own_invisible() {
+                // renderArmWithItem: only the main hand's empty arm shows by default
+                // (unless a dmod forces the empty offhand arm), and never while invisible.
+                if (hand == Hand::Off && !force_offhand_arm) || self.own_invisible() {
                     continue;
                 }
                 // renderPlayerArm
-                let m = to_world
+                let mut m = to_world
                     * horizon_client::first_person::player_arm_pose(left, inverse_height, attack);
+                if let Some(am) = dmod_arm_mat {
+                    m *= am;
+                }
                 runs.push((out.len() as u32, 0));
                 self.first_person_arm(left, m, packed, &mut out);
                 continue;
@@ -295,13 +323,18 @@ impl Game<'_> {
                     runs.push((out.len() as u32, 0));
                     for (arm, pose) in map_arm_poses(hold, left, self.pitch, inverse_height, attack)
                     {
-                        self.first_person_arm(arm, to_world * pose, packed, &mut out);
+                        let mut m = to_world * pose;
+                        if let Some(am) = dmod_arm_mat {
+                            m *= am;
+                        }
+                        self.first_person_arm(arm, m, packed, &mut out);
                     }
                 }
                 runs.push((out.len() as u32, item_id));
+                let map_world = dmod_item_mat.map_or(to_world, |im| to_world * im);
                 match hold {
                     MapHold::TwoHanded => self.two_handed_map_geometry(
-                        to_world,
+                        map_world,
                         attack,
                         inverse_height,
                         id,
@@ -309,7 +342,7 @@ impl Game<'_> {
                         &mut out,
                     ),
                     MapHold::OneHanded => self.held_map(
-                        to_world * one_handed_map_pose(left, inverse_height, attack),
+                        map_world * one_handed_map_pose(left, inverse_height, attack),
                         id,
                         packed,
                         &mut out,
@@ -328,7 +361,10 @@ impl Game<'_> {
             // The hand renderer's copy of the main hand stack.
             owner.fishing_cast_with_this_item =
                 self.main_hand_rod() && self.cast_rod() == Some(&stack);
-            let using = owner.using_this_item && owner.use_item_remaining_ticks > 0;
+            let suppress_use =
+                (dmod_ov & diamond_dmod_core::abi::HAND_OVERRIDE_SUPPRESS_USE) != 0;
+            let using =
+                !suppress_use && owner.using_this_item && owner.use_item_remaining_ticks > 0;
             let ticks_used =
                 owner.use_duration as f32 - (owner.use_item_remaining_ticks as f32 - a + 1.0);
             use horizon_client::first_person::ItemPose;
@@ -391,6 +427,9 @@ impl Game<'_> {
             };
             let mut m = to_world
                 * horizon_client::first_person::item_pose(left, inverse_height, attack, pose);
+            if let Some(im) = dmod_item_mat {
+                m *= im;
+            }
             // PvP & HUD's shield size (100% is vanilla's), toward the hand holding it.
             let shield_size = self.pvp_shield_size();
             if shield_size != 100 && &*stack.item == "minecraft:shield" {
@@ -430,6 +469,9 @@ impl Game<'_> {
                 )
             {
                 m = to_world * legacy;
+                if let Some(im) = dmod_item_mat {
+                    m *= im;
+                }
             }
             runs.push((out.len() as u32, item_id));
             let light = self.world.light(
